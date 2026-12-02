@@ -88,6 +88,10 @@ private:
     void SetPlaylistPanelOpen(bool open);
     void SyncPlaylistPanel();
     void AddFilesToPlaylist(const QStringList& paths);
+    // Files dropped on the window. Unlike Explorer, a dropped subtitle never opens its video:
+    // it only replaces the subtitle of what's playing.
+    void OpenDroppedFiles(const QStringList& paths);
+    void AddDroppedSubtitles(const QStringList& subtitles);
     void ToggleAutoAdvance();
     void ToggleRepeatOne();
     void ToggleRepeatAll();

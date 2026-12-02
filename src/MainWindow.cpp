@@ -548,18 +548,7 @@ void MainWindow::AddFilesToPlaylist(const QStringList& paths) {
 
     if (videos.isEmpty()) {
         if (!subtitles.isEmpty()) {
-            if (currentVideoPath_.isEmpty()) {
-                OpenFromExplorer(subtitles.front());
-                for (qsizetype i = 1; i < subtitles.size(); ++i) {
-                    if (!currentVideoPath_.isEmpty()) {
-                        AddSubtitle(subtitles[i]);
-                    }
-                }
-            } else {
-                for (const QString& subtitle : subtitles) {
-                    AddSubtitle(subtitle);
-                }
-            }
+            AddDroppedSubtitles(subtitles);
         }
         return;
     }
@@ -589,6 +578,38 @@ void MainWindow::AddFilesToPlaylist(const QStringList& paths) {
     } else {
         player_->ShowMessage(QStringLiteral("이미 재생 목록에 있는 파일입니다"));
     }
+}
+
+void MainWindow::OpenDroppedFiles(const QStringList& paths) {
+    const bool onlySubtitles = std::all_of(paths.begin(), paths.end(), [](const QString& path) {
+        return IsSubtitleFile(path);
+    });
+    if (onlySubtitles) {
+        AddDroppedSubtitles(paths);
+    } else {
+        OpenFiles(paths);
+    }
+}
+
+void MainWindow::AddDroppedSubtitles(const QStringList& subtitles) {
+    if (subtitles.isEmpty()) {
+        return;
+    }
+    if (currentVideoPath_.isEmpty()) {
+        // Deferred, so the drop finishes before the message box blocks: Explorer waits on it.
+        QTimer::singleShot(0, this, [this] {
+            QMessageBox::information(this, QString::fromUtf8(kAppTitle),
+                                     QStringLiteral("자막을 적용할 동영상이 없습니다.\n\n먼저 동영상을 열어 주세요."));
+        });
+        return;
+    }
+    lastExplorerOpenMs_ = 0;
+    // Each one is selected as it's added: go backwards so the first dropped file ends up shown.
+    for (qsizetype i = subtitles.size(); i-- > 0;) {
+        AddSubtitle(subtitles[i]);
+    }
+    player_->ShowMessage(QStringLiteral("자막: ") + QFileInfo(subtitles.front()).fileName());
+    ShowControls();
 }
 
 void MainWindow::ToggleAutoAdvance() {
@@ -1574,7 +1595,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
         }
     }
     if (!paths.isEmpty()) {
-        OpenFiles(paths);
+        OpenDroppedFiles(paths);
         ActivateAndRaise();
         event->acceptProposedAction();
     }
