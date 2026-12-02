@@ -306,8 +306,22 @@ jobs:
 
       - name: Install System Dependencies (for .deb and libmpv)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          # Ubuntu mirrors (ports.ubuntu.com for arm64 above all) can be mid-sync and serve
+          # index files of the wrong size, failing the update. Retry it after a pause, and skip
+          # the translation indexes, which the build never needs.
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::Languages=none"
+          for attempt in 1 2 3 4; do
+            if sudo apt-get $APT_OPTS update; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "apt-get update failed after $attempt attempts" >&2
+              exit 1
+            fi
+            echo "apt-get update failed (attempt $attempt); retrying in 30 s..." >&2
+            sleep 30
+          done
+          sudo apt-get $APT_OPTS install -y \
             build-essential \
             cmake \
             ninja-build \
