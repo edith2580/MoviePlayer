@@ -114,6 +114,8 @@ endif()
 set(PROJECT_SOURCES
     src/main.cpp
     src/AppInfo.h
+    src/AppLog.cpp
+    src/AppLog.h
     src/AppUpdater.cpp
     src/AppUpdater.h
     src/ContextMenu.cpp

@@ -34,6 +34,7 @@
 #include <thread>
 #include <utility>
 
+#include "AppLog.h"
 #include "FileDialogs.h"
 #include "InfoDialog.h"
 #include "MpvVideoWidget.h"
@@ -215,6 +216,8 @@ MainWindow::MainWindow(const Settings& settings, QWidget* parent)
     player_ = new MpvPlayer(settings.volume, settings.subtitleEncoding,
                             settings.videoAdjustments, settings.preferences.subtitleStyle,
                             settings.preferences.hardwareDecoding, this);
+    AppLog::SetEnabled(settings.preferences.saveLogs);
+    player_->SetLogMessages(settings.preferences.saveLogs);
     videoWidget_->AttachPlayer(player_);
     controlBar_ = new ControlBar(this);
 
@@ -321,12 +324,16 @@ void MainWindow::HandlePlaybackError(const QString& reason, bool mayBeTransient)
                          !QFileInfo::exists(openRetryPath_);
     if (mayBeTransient && !missing && !openRetryPath_.isEmpty() && openRetryCount_ < std::size(kOpenRetryDelaysMs)) {
         const int delay = kOpenRetryDelaysMs[openRetryCount_++];
+        AppLog::Write(QStringLiteral("app"), QStringLiteral("warn"),
+                      QStringLiteral("Playback error \"%1\", retry %2 in %3 ms").arg(reason).arg(openRetryCount_).arg(delay));
         if (openRetryCount_ >= 2 && player_) {
             player_->ShowMessage(QStringLiteral("파일을 읽는 중..."));
         }
         openRetryTimer_->start(delay);
         return;
     }
+    AppLog::Write(QStringLiteral("app"), QStringLiteral("error"),
+                  QStringLiteral("Playback error \"%1\"%2").arg(reason, missing ? QStringLiteral(", file missing") : QString()));
     ClearOpenRetry();
     currentVideoPath_.clear();
     const QString text = QStringLiteral("동영상을 재생할 수 없습니다.\n\n") + reason;
@@ -798,7 +805,12 @@ void MainWindow::OpenVideo(const QString& path, const QString& preferredSubtitle
             subtitles.push_back(file);
         }
     }
-    player_->Open(path, subtitles, IsNetworkPath(path));
+    const bool slowSource = IsNetworkPath(path);
+    AppLog::Write(QStringLiteral("app"), QStringLiteral("info"),
+                  QStringLiteral("Open %1%2, hardware decoding %3")
+                      .arg(path, slowSource ? QStringLiteral(" (network)") : QString(),
+                           preferences_.hardwareDecoding ? QStringLiteral("on") : QStringLiteral("off")));
+    player_->Open(path, subtitles, slowSource);
 }
 
 void MainWindow::AddSubtitle(const QString& path) {
@@ -1053,6 +1065,13 @@ void MainWindow::ApplyPreferences(const Preferences& preferences) {
     }
     if (preferences.hardwareDecoding != preferences_.hardwareDecoding) {
         player_->SetHardwareDecoding(preferences.hardwareDecoding);
+        AppLog::Write(QStringLiteral("app"), QStringLiteral("info"),
+                      QStringLiteral("Hardware decoding %1")
+                          .arg(preferences.hardwareDecoding ? QStringLiteral("on") : QStringLiteral("off")));
+    }
+    if (preferences.saveLogs != preferences_.saveLogs) {
+        AppLog::SetEnabled(preferences.saveLogs);
+        player_->SetLogMessages(preferences.saveLogs);
     }
     preferences_ = preferences;
     if (playlistPanel_) {

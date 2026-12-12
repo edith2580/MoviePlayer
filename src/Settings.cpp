@@ -105,6 +105,7 @@ Settings LoadSettings() {
         preferences.seekSeconds = *seekSeconds;
     }
     preferences.hardwareDecoding = ReadInt(ini, kPlayerSection, "HardwareDecoding").value_or(1) != 0;
+    preferences.saveLogs = ReadInt(ini, kPlayerSection, "SaveLogs").value_or(0) == 1;
     preferences.subtitleStyle.font = ReadText(ini, kSubtitleSection, "Font");
     if (const auto fontSize = ReadInt(ini, kSubtitleSection, "FontSize");
         fontSize && *fontSize >= kMinSubtitleFontSize && *fontSize <= kMaxSubtitleFontSize) {
@@ -165,6 +166,7 @@ void SaveSettings(const Settings& settings) {
                  settings.subtitleEncoding == SubtitleEncoding::Auto ? QStringLiteral("auto") : QStringLiteral("korean"));
     ini.setValue(QStringLiteral("SeekSeconds"), settings.preferences.seekSeconds);
     ini.setValue(QStringLiteral("HardwareDecoding"), settings.preferences.hardwareDecoding ? 1 : 0);
+    ini.setValue(QStringLiteral("SaveLogs"), settings.preferences.saveLogs ? 1 : 0);
     ini.endGroup();
 
     ini.beginGroup(QLatin1String(kWindowSection));

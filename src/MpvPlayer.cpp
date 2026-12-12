@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "AppLog.h"
+
 namespace {
 
 constexpr uint64_t kAddSubtitleReply = 1;
@@ -333,6 +335,15 @@ void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool
 
 void MpvPlayer::SetHardwareDecoding(bool enabled) {
     Command({"set", "hwdec", HwdecOption(enabled)});
+}
+
+void MpvPlayer::SetLogMessages(bool enabled) {
+    if (shuttingDown_.load(std::memory_order_acquire) || !mpv_) {
+        return;
+    }
+    // "v" adds what mpv opened and chose (streams, decoder, cache) to the warnings and errors,
+    // without the per-frame detail of "debug".
+    mpv_request_log_messages(mpv_, enabled ? "v" : "no");
 }
 
 void MpvPlayer::SetSubtitleStyle(const SubtitleStyle& style) {
@@ -657,6 +668,10 @@ void MpvPlayer::ProcessEvents() {
             changed = true;
         } else if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             ReportVideoSizeIfPending();
+        } else if (event->event_id == MPV_EVENT_LOG_MESSAGE) {
+            const auto* message = static_cast<const mpv_event_log_message*>(event->data);
+            AppLog::Write(QStringLiteral("mpv/") + FromUtf8(message->prefix), FromUtf8(message->level),
+                          FromUtf8(message->text));
         } else if (event->event_id == MPV_EVENT_COMMAND_REPLY) {
             if (event->reply_userdata == kAddSubtitleReply && event->error < 0) {
                 emit subtitleLoadFailed();

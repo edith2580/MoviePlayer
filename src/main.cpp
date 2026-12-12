@@ -27,6 +27,7 @@
 #include <unistd.h>
 #endif
 
+#include "AppLog.h"
 #include "MainWindow.h"
 
 namespace {
@@ -216,6 +217,7 @@ int main(int argc, char* argv[]) {
     MoviePlayerApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("MoviePlayer"));
     QCoreApplication::setApplicationVersion(QStringLiteral(MOVIEPLAYER_VERSION));
+    AppLog::InstallQtMessageHandler();  // Writes nothing until the settings turn logging on.
     app.setWindowIcon(QIcon(QStringLiteral(":/res/app.ico")));
 
     const QString path = PathFromArguments(QCoreApplication::arguments());

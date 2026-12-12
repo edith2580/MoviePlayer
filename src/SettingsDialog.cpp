@@ -4,7 +4,9 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDate>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDialog>
 #include <QFont>
 #include <QFontDatabase>
@@ -32,6 +34,7 @@
 #include <set>
 
 #include "AppInfo.h"
+#include "AppLog.h"
 #include "AppUpdater.h"
 #include "FileAssociation.h"
 
@@ -181,6 +184,30 @@ private:
         playLayout->addWidget(hwdecHint);
         layout->addWidget(playGroup);
 
+        auto* logGroup = new QGroupBox(QStringLiteral("로그"), page);
+        auto* logLayout = new QVBoxLayout(logGroup);
+        logCheck_ = new QCheckBox(QStringLiteral("로그 파일 남기기 (문제 해결용)"), logGroup);
+        logCheck_->setChecked(working_.saveLogs);
+        logLayout->addWidget(logCheck_);
+        auto* logHint = new QLabel(
+            QStringLiteral("날짜별 파일(MoviePlayer-%1.log)에 기록하고, %2일이 지난 파일은 지웁니다. 적용하면 바로 시작합니다.")
+                .arg(QDate::currentDate().toString(Qt::ISODate))
+                .arg(AppLog::kKeepDays),
+            logGroup);
+        logHint->setWordWrap(true);
+        logLayout->addWidget(logHint);
+        auto* logRow = new QHBoxLayout();
+        logRow->setSpacing(8);
+        const QString logDir = QDir::toNativeSeparators(AppLog::Directory());
+        auto* logPath = new QLabel(QStringLiteral("위치: ") + logDir, logGroup);
+        logPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        logPath->setWordWrap(true);
+        logRow->addWidget(logPath, 1);
+        auto* logOpenBtn = new QPushButton(QStringLiteral("폴더 열기"), logGroup);
+        logRow->addWidget(logOpenBtn);
+        logLayout->addLayout(logRow);
+        layout->addWidget(logGroup);
+
         auto* assocGroup = new QGroupBox(QStringLiteral("탐색기 연결"), page);
         auto* assocLayout = new QVBoxLayout(assocGroup);
         assocStatus_ = new QLabel(assocGroup);
@@ -225,6 +252,17 @@ private:
                 working_.hardwareDecoding = checked;
                 UpdateApplyButton();
             }
+        });
+        connect(logCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+            if (!loading_) {
+                working_.saveLogs = checked;
+                UpdateApplyButton();
+            }
+        });
+        connect(logOpenBtn, &QPushButton::clicked, this, [] {
+            const QString dir = AppLog::Directory();
+            QDir().mkpath(dir);  // Before the first log line, the folder isn't there yet.
+            QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
         });
         connect(assocRegisterBtn_, &QPushButton::clicked, this, [this] {
             if (!RegisterFileAssociation()) {
@@ -782,6 +820,7 @@ private:
     QSpinBox* seekSpin_ = nullptr;
     QCheckBox* playlistFitCheck_ = nullptr;
     QCheckBox* hwdecCheck_ = nullptr;
+    QCheckBox* logCheck_ = nullptr;
     QLabel* assocStatus_ = nullptr;
     QPushButton* assocRegisterBtn_ = nullptr;
     QPushButton* assocUnregisterBtn_ = nullptr;

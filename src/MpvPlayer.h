@@ -164,6 +164,8 @@ public:
     void SetSubtitleStyle(const SubtitleStyle& style);
     // Graphics card or CPU decoding. Takes effect at once, on the video that's playing too.
     void SetHardwareDecoding(bool enabled);
+    // Passes mpv's own messages (verbose level) to AppLog, or stops them.
+    void SetLogMessages(bool enabled);
 
     // Shows a short message over the video.
     void ShowMessage(const QString& text);

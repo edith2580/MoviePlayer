@@ -28,6 +28,8 @@ struct Preferences {
     bool fitWindowOnPlaylistChange = false;
     // Decode on the graphics card. Off decodes on the CPU, for drivers that garble some frames.
     bool hardwareDecoding = true;
+    // Daily log files, for tracking down problems such as garbled frames. See AppLog.
+    bool saveLogs = false;
 
     bool operator==(const Preferences&) const = default;
 };
