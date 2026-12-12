@@ -712,15 +712,19 @@ void MainWindow::OpenFromExplorer(const QString& path) {
                                    !playlist_.isEmpty();
         if (sameSelection) {
             lastExplorerOpenMs_ = now;
-            ++seriesSearch_;
-            seriesTimer_->stop();
-            const QString playing = playlist_[static_cast<qsizetype>(playlistIndex_)];
             const bool exists = std::any_of(playlist_.begin(), playlist_.end(), [&](const QString& p) {
                 return p.compare(path, Qt::CaseInsensitive) == 0;
             });
-            if (!exists) {
-                playlist_.push_back(path);
+            if (exists) {
+                // The same file again, as from a second double-click while the app started:
+                // nothing to add, and the search for its series must go on.
+                return;
             }
+            // Several files selected together: they are the playlist, not a series.
+            ++seriesSearch_;
+            seriesTimer_->stop();
+            const QString playing = playlist_[static_cast<qsizetype>(playlistIndex_)];
+            playlist_.push_back(path);
             SortByName(playlist_);
             const qsizetype foundIdx = playlist_.indexOf(playing);
             playlistIndex_ = foundIdx >= 0 ? static_cast<size_t>(foundIdx) : 0;

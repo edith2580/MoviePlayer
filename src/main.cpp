@@ -35,6 +35,8 @@ constexpr const char* kSingleInstanceBaseName = "MoviePlayer.SingleInstance";
 constexpr int kConnectTimeoutMs = 1500;
 constexpr int kWriteTimeoutMs = 3000;
 
+// Paths use Qt's "/" separators, as dropped files, the file dialog and the series search
+// give them. The app compares paths as text, so "D:\a.mkv" would not match "D:/a.mkv".
 QString NormalizeInputPath(const QString& rawPath) {
     if (rawPath.isEmpty()) {
         return rawPath;
@@ -42,13 +44,13 @@ QString NormalizeInputPath(const QString& rawPath) {
     if (rawPath.startsWith(QStringLiteral("file://"), Qt::CaseInsensitive)) {
         const QUrl url(rawPath);
         if (url.isLocalFile()) {
-            return QDir::toNativeSeparators(QFileInfo(url.toLocalFile()).absoluteFilePath());
+            return QFileInfo(url.toLocalFile()).absoluteFilePath();
         }
     }
     if (rawPath.contains(QStringLiteral("://"))) {
         return rawPath;
     }
-    return QDir::toNativeSeparators(QFileInfo(rawPath).absoluteFilePath());
+    return QFileInfo(rawPath).absoluteFilePath();
 }
 
 QString PathFromArguments(const QStringList& args) {
