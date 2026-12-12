@@ -72,6 +72,19 @@ std::string FontOption(const SubtitleStyle& style) {
     return style.font.isEmpty() ? "sans-serif" : ToUtf8(style.font);
 }
 
+const char* HwdecOption(bool hardwareDecoding) {
+    if (!hardwareDecoding) {
+        return "no";
+    }
+#if defined(Q_OS_MACOS)
+    return "auto-safe";
+#else
+    // With QOpenGLWidget (mpv_render_context), zero-copy hwdec without a native display
+    // handle can cause severe video noise, so frames are copied back from the card.
+    return "auto-copy";
+#endif
+}
+
 const char* EncodingOption(SubtitleEncoding encoding) {
     return encoding == SubtitleEncoding::Korean ? "cp949" : "auto";
 }
@@ -153,7 +166,7 @@ Chapter ChapterFromNode(const mpv_node& node) {
 
 MpvPlayer::MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
                      const std::array<int, kVideoAdjustmentCount>& videoAdjustments,
-                     const SubtitleStyle& subtitleStyle, QObject* parent)
+                     const SubtitleStyle& subtitleStyle, bool hardwareDecoding, QObject* parent)
     : QObject(parent) {
     // libmpv requires LC_NUMERIC to be "C" so floating point parsing never uses locale commas.
     std::setlocale(LC_NUMERIC, "C");
@@ -177,12 +190,9 @@ MpvPlayer::MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
         mpv_set_option_string(mpv_, "osd-bar", "no");
         mpv_set_option_string(mpv_, "media-controls", "no");
         Check(mpv_set_property_string(mpv_, "vo", "libmpv"), "set vo=libmpv");
-#if defined(Q_OS_MACOS)
-        Check(mpv_set_property_string(mpv_, "hwdec", "auto-safe"), "set hwdec");
-#else
-        // With QOpenGLWidget (mpv_render_context), zero-copy hwdec without a native display
-        // handle and 16-bit float intermediate FBOs can cause severe video noise.
-        Check(mpv_set_property_string(mpv_, "hwdec", "auto-copy"), "set hwdec");
+        Check(mpv_set_property_string(mpv_, "hwdec", HwdecOption(hardwareDecoding)), "set hwdec");
+#if !defined(Q_OS_MACOS)
+        // 16-bit float intermediate FBOs can cause severe video noise with QOpenGLWidget.
         mpv_set_property_string(mpv_, "fbo-format", "rgba8");
 #endif
         // Hold the last frame at the end, so seeking past the end doesn't close the file.
@@ -319,6 +329,10 @@ void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool
     Command({"loadfile", utf8Path.c_str()});
     // Reaching the end of the previous file leaves mpv paused, and so does the user.
     Command({"set", "pause", "no"});
+}
+
+void MpvPlayer::SetHardwareDecoding(bool enabled) {
+    Command({"set", "hwdec", HwdecOption(enabled)});
 }
 
 void MpvPlayer::SetSubtitleStyle(const SubtitleStyle& style) {

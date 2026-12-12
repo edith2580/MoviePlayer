@@ -105,7 +105,7 @@ public:
     // Configures vo=libmpv for QOpenGLWidget's mpv_render_context.
     MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
               const std::array<int, kVideoAdjustmentCount>& videoAdjustments,
-              const SubtitleStyle& subtitleStyle, QObject* parent = nullptr);
+              const SubtitleStyle& subtitleStyle, bool hardwareDecoding, QObject* parent = nullptr);
     ~MpvPlayer() override;
 
     MpvPlayer(const MpvPlayer&) = delete;
@@ -162,6 +162,8 @@ public:
     void ResetSubtitleDelay();
     void SetSubtitleEncoding(SubtitleEncoding encoding);
     void SetSubtitleStyle(const SubtitleStyle& style);
+    // Graphics card or CPU decoding. Takes effect at once, on the video that's playing too.
+    void SetHardwareDecoding(bool enabled);
 
     // Shows a short message over the video.
     void ShowMessage(const QString& text);

@@ -213,7 +213,8 @@ MainWindow::MainWindow(const Settings& settings, QWidget* parent)
 
     videoWidget_ = new MpvVideoWidget(this);
     player_ = new MpvPlayer(settings.volume, settings.subtitleEncoding,
-                            settings.videoAdjustments, settings.preferences.subtitleStyle, this);
+                            settings.videoAdjustments, settings.preferences.subtitleStyle,
+                            settings.preferences.hardwareDecoding, this);
     videoWidget_->AttachPlayer(player_);
     controlBar_ = new ControlBar(this);
 
@@ -1049,6 +1050,9 @@ void MainWindow::ShowChapterList() {
 void MainWindow::ApplyPreferences(const Preferences& preferences) {
     if (!(preferences.subtitleStyle == preferences_.subtitleStyle)) {
         player_->SetSubtitleStyle(preferences.subtitleStyle);
+    }
+    if (preferences.hardwareDecoding != preferences_.hardwareDecoding) {
+        player_->SetHardwareDecoding(preferences.hardwareDecoding);
     }
     preferences_ = preferences;
     if (playlistPanel_) {

@@ -170,6 +170,15 @@ private:
         playlistFitCheck_ = new QCheckBox(QStringLiteral("재생 목록에서 다른 파일로 넘어갈 때 창을 영상 크기에 맞추기"), playGroup);
         playlistFitCheck_->setChecked(working_.fitWindowOnPlaylistChange);
         playLayout->addWidget(playlistFitCheck_);
+
+        hwdecCheck_ = new QCheckBox(QStringLiteral("하드웨어 디코딩 사용 (그래픽카드)"), playGroup);
+        hwdecCheck_->setChecked(working_.hardwareDecoding);
+        playLayout->addWidget(hwdecCheck_);
+        auto* hwdecHint = new QLabel(
+            QStringLiteral("재생 중 화면이 가끔 깨지면 꺼 보세요. CPU로 디코딩해 사용량이 늘어납니다."), playGroup);
+        hwdecHint->setWordWrap(true);
+        hwdecHint->setContentsMargins(20, 0, 0, 0);  // Under the checkbox's text, past its box.
+        playLayout->addWidget(hwdecHint);
         layout->addWidget(playGroup);
 
         auto* assocGroup = new QGroupBox(QStringLiteral("탐색기 연결"), page);
@@ -208,6 +217,12 @@ private:
         connect(playlistFitCheck_, &QCheckBox::toggled, this, [this](bool checked) {
             if (!loading_) {
                 working_.fitWindowOnPlaylistChange = checked;
+                UpdateApplyButton();
+            }
+        });
+        connect(hwdecCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+            if (!loading_) {
+                working_.hardwareDecoding = checked;
                 UpdateApplyButton();
             }
         });
@@ -766,6 +781,7 @@ private:
     QTabWidget* tabs_ = nullptr;
     QSpinBox* seekSpin_ = nullptr;
     QCheckBox* playlistFitCheck_ = nullptr;
+    QCheckBox* hwdecCheck_ = nullptr;
     QLabel* assocStatus_ = nullptr;
     QPushButton* assocRegisterBtn_ = nullptr;
     QPushButton* assocUnregisterBtn_ = nullptr;

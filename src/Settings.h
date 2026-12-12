@@ -26,6 +26,8 @@ struct Preferences {
     RepeatMode repeat = RepeatMode::None;
     // Moving to another file in the playlist keeps the window's size unless this is on.
     bool fitWindowOnPlaylistChange = false;
+    // Decode on the graphics card. Off decodes on the CPU, for drivers that garble some frames.
+    bool hardwareDecoding = true;
 
     bool operator==(const Preferences&) const = default;
 };
