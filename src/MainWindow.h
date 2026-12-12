@@ -86,6 +86,9 @@ private:
     void ShowPlaylist();  // Popup menu fallback.
     void TogglePlaylistPanel();
     void SetPlaylistPanelOpen(bool open);
+    // In fullscreen, the pointer at the right edge of the screen brings the playlist in, and
+    // moving back over the video takes it away again.
+    void HandlePlaylistEdge(QPoint globalPos);
     void SyncPlaylistPanel();
     void AddFilesToPlaylist(const QStringList& paths);
     // Files dropped on the window. Unlike Explorer, a dropped subtitle never opens its video:
@@ -196,6 +199,7 @@ private:
     int wheelRemainder_ = 0;
 
     bool menuOpen_ = false;
+    bool playlistAutoOpened_ = false;  // The playlist was opened by the screen edge, so it also closes by itself.
     bool dialogOpen_ = false;
     bool closing_ = false;
     bool announceSubtitleDelay_ = false;

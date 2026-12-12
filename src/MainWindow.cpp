@@ -72,6 +72,8 @@ constexpr int kIdleDelayMs = 2000;
 constexpr int kExplorerBatchMs = 1500;
 // About 30 s in all: a slow WebDAV drive may take that long to hand over the first data.
 constexpr int kOpenRetryDelaysMs[] = {500, 1000, 2000, 3000, 4000, 5000, 6000, 8000};
+constexpr int kPlaylistEdgeZonePx = 3;         // How close to the screen's right edge opens the playlist.
+constexpr int kPlaylistEdgeHideMarginPx = 24;  // How far left of the playlist the pointer must go to close it.
 constexpr qint64 kSeekPreviewExpiryDurationMs = 3000;
 constexpr double kSeekPreviewToleranceSeconds = 2.0;
 
@@ -528,6 +530,8 @@ void MainWindow::SetPlaylistPanelOpen(bool open) {
     if (!playlistPanel_) {
         return;
     }
+    // Opened or closed on purpose: it stays as it is. HandlePlaylistEdge sets this again after.
+    playlistAutoOpened_ = false;
     if (open == playlistPanel_->IsOpen()) {
         if (open) {
             playlistPanel_->FocusDefaultControl();
@@ -573,6 +577,28 @@ void MainWindow::SetPlaylistPanelOpen(bool open) {
         setFocus();
     }
     ShowControls();
+}
+
+void MainWindow::HandlePlaylistEdge(QPoint globalPos) {
+    if (!fullscreen_ || !playlistPanel_ || drag_ != Drag::None || menuOpen_ || dialogOpen_) {
+        return;
+    }
+    if (!playlistPanel_->IsOpen()) {
+        const QScreen* scr = screen();
+        if (!scr) {
+            return;
+        }
+        // The last pixels of the screen. The fullscreen window's 1 px border takes the very last
+        // one, where only leaveEvent sees the pointer. Past the edge is another monitor.
+        const QRect area = scr->geometry();
+        if (globalPos.x() >= area.right() - kPlaylistEdgeZonePx && globalPos.x() <= area.right() &&
+            globalPos.y() >= area.top() && globalPos.y() <= area.bottom()) {
+            SetPlaylistPanelOpen(true);
+            playlistAutoOpened_ = true;
+        }
+    } else if (playlistAutoOpened_ && mapFromGlobal(globalPos).x() < playlistPanel_->x() - kPlaylistEdgeHideMarginPx) {
+        SetPlaylistPanelOpen(false);
+    }
 }
 
 void MainWindow::SyncPlaylistPanel() {
@@ -1576,6 +1602,7 @@ void MainWindow::mouseMoveEvent(QMouseEvent* event) {
     ShowControls();
     hoveredPart_ = controlBar_->HitTest(point);
     controlBar_->SetHoveredPart(hoveredPart_);
+    HandlePlaylistEdge(globalPos);
 }
 
 void MainWindow::mouseReleaseEvent(QMouseEvent* event) {
@@ -1595,6 +1622,8 @@ void MainWindow::leaveEvent(QEvent* event) {
         controlBar_->SetBarVisible(false);
     }
     lastGlobalCursorPosition_ = QCursor::pos();
+    // A quick move can jump straight onto the border at the screen edge, outside the window.
+    HandlePlaylistEdge(lastGlobalCursorPosition_);
     QWidget::leaveEvent(event);
 }
 
@@ -1755,6 +1784,10 @@ void MainWindow::ToggleFullscreen() {
 void MainWindow::SetFullscreen(bool fullscreen) {
     if (fullscreen == fullscreen_) {
         return;
+    }
+    // A playlist the screen edge brought in belongs to fullscreen: don't carry it into a window.
+    if (!fullscreen && playlistAutoOpened_) {
+        SetPlaylistPanelOpen(false);
     }
 
 #if defined(Q_OS_WIN)
