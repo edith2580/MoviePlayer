@@ -81,6 +81,8 @@ jobs:
           Copy-Item "$binDir\libmpv-2.dll" -Destination $portableDir
           Copy-Item "LICENSE" -Destination $portableDir
           Copy-Item "res\THIRD_PARTY_NOTICES.txt" -Destination $portableDir
+          New-Item -ItemType Directory -Force -Path "$portableDir\languages" | Out-Null
+          Copy-Item "languages\*.json" -Destination "$portableDir\languages"
 
           windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw "$portableDir\MoviePlayer.exe"
 
@@ -394,11 +396,13 @@ jobs:
           mkdir -p AppDir/usr/share/applications
           mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
           mkdir -p AppDir/usr/share/doc/movieplayer
+          mkdir -p AppDir/usr/share/movieplayer/languages
 
           cp build-appimage/MoviePlayer AppDir/usr/bin/MoviePlayer
           strip AppDir/usr/bin/MoviePlayer
           tr -d '\r' < packaging/linux/movieplayer.desktop > AppDir/usr/share/applications/movieplayer.desktop
           cp LICENSE res/THIRD_PARTY_NOTICES.txt AppDir/usr/share/doc/movieplayer/
+          cp languages/*.json AppDir/usr/share/movieplayer/languages/
 
           # Convert app.ico to 256x256 PNG icon for AppDir
           convert "res/app.ico[0]" -resize 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/movieplayer.png

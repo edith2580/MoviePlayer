@@ -2,4 +2,9 @@
     <qresource prefix="/res">
         <file>app.ico</file>
     </qresource>
+    <!-- The built-in languages. The same files ship in the languages folder, for translators. -->
+    <qresource prefix="/languages">
+        <file alias="ko.json">../languages/ko.json</file>
+        <file alias="en.json">../languages/en.json</file>
+    </qresource>
 </RCC>

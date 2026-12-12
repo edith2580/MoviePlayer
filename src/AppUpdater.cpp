@@ -20,6 +20,7 @@
 #include <QVersionNumber>
 
 #include "AppInfo.h"
+#include "I18n.h"
 
 namespace {
 
@@ -210,17 +211,17 @@ InstallKind AppUpdater::DetectInstallKind() {
 QString AppUpdater::InstallKindLabel(InstallKind kind) {
     switch (kind) {
     case InstallKind::WindowsInstaller:
-        return QStringLiteral("Windows 설치 버전");
+        return Tr("install.windowsInstaller");
     case InstallKind::WindowsPortable:
-        return QStringLiteral("Windows 포터블 버전");
+        return Tr("install.windowsPortable");
     case InstallKind::MacBundle:
-        return QStringLiteral("macOS 앱 번들");
+        return Tr("install.macBundle");
     case InstallKind::LinuxAppImage:
-        return QStringLiteral("Linux AppImage");
+        return Tr("install.linuxAppImage");
     case InstallKind::LinuxPackage:
-        return QStringLiteral("Linux 패키지 (.deb)");
+        return Tr("install.linuxPackage");
     case InstallKind::Unknown:
-        return QStringLiteral("알 수 없음");
+        return Tr("install.unknown");
     }
     return {};
 }
@@ -289,11 +290,11 @@ void AppUpdater::HandleCheckReply(QNetworkReply* reply) {
     if (reply->error() != QNetworkReply::NoError) {
         const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (httpStatus == 404) {
-            emit checkFailed(QStringLiteral("게시된 GitHub 릴리스가 없습니다."));
+            emit checkFailed(Tr("update.noRelease"));
         } else if (httpStatus == 403) {
-            emit checkFailed(QStringLiteral("GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도하세요."));
+            emit checkFailed(Tr("update.rateLimited"));
         } else {
-            emit checkFailed(QStringLiteral("업데이트 확인 실패: %1").arg(reply->errorString()));
+            emit checkFailed(Tr("update.checkFailed").arg(reply->errorString()));
         }
         return;
     }
@@ -301,7 +302,7 @@ void AppUpdater::HandleCheckReply(QNetworkReply* reply) {
     QJsonParseError parseError{};
     const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        emit checkFailed(QStringLiteral("릴리스 정보를 해석하지 못했습니다."));
+        emit checkFailed(Tr("update.badReleaseInfo"));
         return;
     }
 
@@ -360,7 +361,7 @@ void AppUpdater::DownloadAndApply(const ReleaseInfo& release) {
         // own the directory and swap the download or the helper script before they run.
         QTemporaryDir tempDir(QDir(QDir::tempPath()).filePath(QStringLiteral("MoviePlayerUpdate-XXXXXX")));
         if (!tempDir.isValid()) {
-            emit downloadFailed(QStringLiteral("임시 폴더를 만들 수 없습니다: %1").arg(tempDir.errorString()));
+            emit downloadFailed(Tr("update.tempFolderFailed").arg(tempDir.errorString()));
             return;
         }
         // The helper script runs from here after the app exits, and removes it.
@@ -380,7 +381,7 @@ void AppUpdater::DownloadAndApply(const ReleaseInfo& release) {
         downloadFile_->deleteLater();
         downloadFile_ = nullptr;
         RemoveDownloadDir();
-        emit downloadFailed(QStringLiteral("임시 파일을 만들 수 없습니다: %1").arg(err));
+        emit downloadFailed(Tr("update.tempFileFailed").arg(err));
         return;
     }
 
@@ -420,7 +421,7 @@ void AppUpdater::HandleDownloadReply(QNetworkReply* reply) {
             downloadFile_ = nullptr;
         }
         RemoveDownloadDir();
-        emit downloadFailed(QStringLiteral("다운로드 실패: %1").arg(reply->errorString()));
+        emit downloadFailed(Tr("update.downloadFailed").arg(reply->errorString()));
         return;
     }
 
@@ -436,7 +437,7 @@ void AppUpdater::HandleDownloadReply(QNetworkReply* reply) {
     if (Sha256OfFile(savedPath) != currentRelease_.assetSha256) {
         QFile::remove(savedPath);
         RemoveDownloadDir();
-        emit downloadFailed(QStringLiteral("다운로드한 파일이 릴리스 정보와 일치하지 않아(SHA-256 불일치) 업데이트를 중단했습니다."));
+        emit downloadFailed(Tr("update.hashMismatch"));
         return;
     }
 
@@ -465,11 +466,11 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
             QStringLiteral("/RESTARTAPPLICATIONS"),
         };
         if (!QProcess::startDetached(filePath, args)) {
-            *message = QStringLiteral("설치 프로그램을 실행하지 못했습니다.");
+            *message = Tr("update.installerFailed");
             return false;
         }
         *restartRequired = true;
-        *message = QStringLiteral("설치 프로그램을 시작했습니다. 잠시 후 자동으로 업데이트됩니다.");
+        *message = Tr("update.installerStarted");
         return true;
     }
 
@@ -509,7 +510,7 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
 
         QFile scriptFile(scriptPath);
         if (!scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-            *message = QStringLiteral("업데이트 스크립트를 생성하지 못했습니다.");
+            *message = Tr("update.scriptFailed");
             return false;
         }
         // Write UTF-8 with BOM so Windows PowerShell 5.1 parses Korean paths correctly.
@@ -527,11 +528,11 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
             QDir::toNativeSeparators(scriptPath),
         };
         if (!QProcess::startDetached(QStringLiteral("powershell.exe"), args)) {
-            *message = QStringLiteral("포터블 업데이트 스크립트를 실행하지 못했습니다.");
+            *message = Tr("update.portableScriptFailed");
             return false;
         }
         *restartRequired = true;
-        *message = QStringLiteral("업데이트를 적용하고 앱을 다시 시작합니다.");
+        *message = Tr("update.restarting");
         return true;
     }
 #elif defined(Q_OS_MACOS)
@@ -580,7 +581,7 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
                 scriptFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
                 if (QProcess::startDetached(QStringLiteral("/bin/sh"), {scriptPath})) {
                     *restartRequired = true;
-                    *message = QStringLiteral("업데이트를 적용하고 앱을 다시 시작합니다.");
+                    *message = Tr("update.restarting");
                     return true;
                 }
             }
@@ -588,7 +589,7 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
         // Fallback when bundle location is read-only or not inside an .app bundle: open DMG directly.
         QDesktopServices::openUrl(QUrl::fromLocalFile(filePath));
         *restartRequired = false;
-        *message = QStringLiteral("DMG 이미지를 열었습니다. MoviePlayer.app을 응용 프로그램 폴더로 복사하세요.");
+        *message = Tr("update.dmgOpened");
         return true;
     }
 #elif defined(Q_OS_LINUX)
@@ -629,7 +630,7 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
 
             QFile scriptFile(scriptPath);
             if (!scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-                *message = QStringLiteral("업데이트 스크립트를 생성하지 못했습니다.");
+                *message = Tr("update.scriptFailed");
                 return false;
             }
             scriptFile.write(script.toUtf8());
@@ -637,11 +638,11 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
             scriptFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
 
             if (!QProcess::startDetached(QStringLiteral("/bin/sh"), {scriptPath})) {
-                *message = QStringLiteral("AppImage 업데이트 스크립트를 실행하지 못했습니다.");
+                *message = Tr("update.appImageScriptFailed");
                 return false;
             }
             *restartRequired = true;
-            *message = QStringLiteral("AppImage를 교체하고 앱을 다시 시작합니다.");
+            *message = Tr("update.appImageRestarting");
             return true;
         }
     }
@@ -649,13 +650,13 @@ bool AppUpdater::ApplyDownloadedFile(const QString& filePath, bool* restartRequi
     if (installKind_ == InstallKind::LinuxPackage) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
         *restartRequired = false;
-        *message = QStringLiteral("패키지를 다운로드했습니다: %1\n터미널에서 sudo apt install \"%1\" 로 설치하세요.").arg(filePath);
+        *message = Tr("update.packageDownloaded").arg(filePath);
         return true;
     }
 #endif
 
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
     *restartRequired = false;
-    *message = QStringLiteral("다운로드가 완료되었습니다: %1").arg(filePath);
+    *message = Tr("update.downloaded").arg(filePath);
     return true;
 }

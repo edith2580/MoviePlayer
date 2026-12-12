@@ -36,6 +36,7 @@
 
 #include "AppLog.h"
 #include "FileDialogs.h"
+#include "I18n.h"
 #include "InfoDialog.h"
 #include "MpvVideoWidget.h"
 #include "SettingsDialog.h"
@@ -58,6 +59,19 @@
 namespace {
 
 constexpr const char* kAppTitle = "Movie Player";
+
+// Which language the app shows, and what was wrong with the language files.
+void LogLanguage() {
+    AppLog::Write(QStringLiteral("i18n"), QStringLiteral("info"), QStringLiteral("Language %1").arg(I18n::CurrentCode()));
+    for (const QString& warning : I18n::LoadWarnings()) {
+        AppLog::Write(QStringLiteral("i18n"), QStringLiteral("warn"), warning);
+    }
+}
+
+// "Repeat one: on", for an option that was just switched.
+QString OnOffMessage(const QString& option, bool on) {
+    return Tr(on ? "osd.optionOn" : "osd.optionOff").arg(option);
+}
 
 constexpr int kVolumeStep = 5;
 constexpr double kSubtitleDelayStep = 0.1;
@@ -223,6 +237,7 @@ MainWindow::MainWindow(const Settings& settings, QWidget* parent)
                             settings.preferences.hardwareDecoding, this);
     AppLog::SetEnabled(settings.preferences.saveLogs);
     player_->SetLogMessages(settings.preferences.saveLogs);
+    LogLanguage();
     videoWidget_->AttachPlayer(player_);
     controlBar_ = new ControlBar(this);
 
@@ -265,7 +280,7 @@ MainWindow::MainWindow(const Settings& settings, QWidget* parent)
 
     connect(player_, &MpvPlayer::playbackError, this, &MainWindow::HandlePlaybackError);
     connect(player_, &MpvPlayer::subtitleLoadFailed, this, [this] {
-        player_->ShowMessage(QStringLiteral("자막 파일을 열 수 없습니다"));
+        player_->ShowMessage(Tr("osd.subtitleOpenFailed"));
     });
     connect(player_, &MpvPlayer::stateChanged, this, &MainWindow::HandleStateChanged);
     connect(player_, &MpvPlayer::videoReady, this, &MainWindow::HandleVideoReady);
@@ -338,7 +353,7 @@ void MainWindow::HandlePlaybackError(const QString& reason, bool mayBeTransient)
         AppLog::Write(QStringLiteral("app"), QStringLiteral("warn"),
                       QStringLiteral("Playback error \"%1\", retry %2 in %3 ms").arg(reason).arg(openRetryCount_).arg(delay));
         if (openRetryCount_ >= 2 && player_) {
-            player_->ShowMessage(QStringLiteral("파일을 읽는 중..."));
+            player_->ShowMessage(Tr("osd.readingFile"));
         }
         openRetryTimer_->start(delay);
         return;
@@ -347,7 +362,7 @@ void MainWindow::HandlePlaybackError(const QString& reason, bool mayBeTransient)
                   QStringLiteral("Playback error \"%1\"%2").arg(reason, missing ? QStringLiteral(", file missing") : QString()));
     ClearOpenRetry();
     currentVideoPath_.clear();
-    const QString text = QStringLiteral("동영상을 재생할 수 없습니다.\n\n") + reason;
+    const QString text = Tr("message.cannotPlay").arg(reason);
     QMessageBox::critical(this, QString::fromUtf8(kAppTitle), text);
 }
 
@@ -468,7 +483,7 @@ void MainWindow::PlayNext(bool automatic) {
     } else if (preferences_.repeat == RepeatMode::All) {
         PlayPlaylistItem(0);
     } else if (!automatic) {
-        player_->ShowMessage(QStringLiteral("마지막 파일입니다"));
+        player_->ShowMessage(Tr("osd.lastFile"));
     }
 }
 
@@ -481,7 +496,7 @@ void MainWindow::PlayPrevious() {
     } else if (preferences_.repeat == RepeatMode::All) {
         PlayPlaylistItem(static_cast<size_t>(playlist_.size() - 1));
     } else {
-        player_->ShowMessage(QStringLiteral("첫 파일입니다"));
+        player_->ShowMessage(Tr("osd.firstFile"));
     }
 }
 
@@ -507,7 +522,7 @@ void MainWindow::ShowPlaylist() {
     ShowControls();
 
     const auto announce = [this](const QString& name, bool on) {
-        player_->ShowMessage(name + (on ? QStringLiteral(" 켬") : QStringLiteral(" 끔")));
+        player_->ShowMessage(OnOffMessage(name, on));
     };
     switch (choice.action) {
     case PlaylistChoice::Action::Play:
@@ -518,18 +533,18 @@ void MainWindow::ShowPlaylist() {
         if (!preferences_.autoAdvance && preferences_.repeat == RepeatMode::All) {
             preferences_.repeat = RepeatMode::None;
         }
-        announce(QStringLiteral("다음 파일 자동 재생"), preferences_.autoAdvance);
+        announce(Tr("playlist.autoAdvance"), preferences_.autoAdvance);
         break;
     case PlaylistChoice::Action::ToggleRepeatOne:
         preferences_.repeat = preferences_.repeat == RepeatMode::One ? RepeatMode::None : RepeatMode::One;
-        announce(QStringLiteral("한 개 반복"), preferences_.repeat == RepeatMode::One);
+        announce(Tr("playlist.repeatOne"), preferences_.repeat == RepeatMode::One);
         break;
     case PlaylistChoice::Action::ToggleRepeatAll:
         preferences_.repeat = preferences_.repeat == RepeatMode::All ? RepeatMode::None : RepeatMode::All;
         if (preferences_.repeat == RepeatMode::All) {
             preferences_.autoAdvance = true;
         }
-        announce(QStringLiteral("전체 목록 반복"), preferences_.repeat == RepeatMode::All);
+        announce(Tr("playlist.repeatAll"), preferences_.repeat == RepeatMode::All);
         break;
     case PlaylistChoice::Action::None:
         return;
@@ -678,9 +693,9 @@ void MainWindow::AddFilesToPlaylist(const QStringList& paths) {
     }
     SyncPlaylistPanel();
     if (added > 0) {
-        player_->ShowMessage(QStringLiteral("재생 목록에 %1개 추가").arg(added));
+        player_->ShowMessage(Tr("osd.playlistAdded").arg(added));
     } else {
-        player_->ShowMessage(QStringLiteral("이미 재생 목록에 있는 파일입니다"));
+        player_->ShowMessage(Tr("osd.alreadyInPlaylist"));
     }
 }
 
@@ -703,7 +718,7 @@ void MainWindow::AddDroppedSubtitles(const QStringList& subtitles) {
         // Deferred, so the drop finishes before the message box blocks: Explorer waits on it.
         QTimer::singleShot(0, this, [this] {
             QMessageBox::information(this, QString::fromUtf8(kAppTitle),
-                                     QStringLiteral("자막을 적용할 동영상이 없습니다.\n\n먼저 동영상을 열어 주세요."));
+                                     Tr("message.noVideoForSubtitle"));
         });
         return;
     }
@@ -712,7 +727,7 @@ void MainWindow::AddDroppedSubtitles(const QStringList& subtitles) {
     for (qsizetype i = subtitles.size(); i-- > 0;) {
         AddSubtitle(subtitles[i]);
     }
-    player_->ShowMessage(QStringLiteral("자막: ") + QFileInfo(subtitles.front()).fileName());
+    player_->ShowMessage(Tr("osd.subtitle").arg(QFileInfo(subtitles.front()).fileName()));
     ShowControls();
 }
 
@@ -721,8 +736,7 @@ void MainWindow::ToggleAutoAdvance() {
     if (!preferences_.autoAdvance && preferences_.repeat == RepeatMode::All) {
         preferences_.repeat = RepeatMode::None;
     }
-    player_->ShowMessage(QStringLiteral("다음 파일 자동 재생") +
-                         (preferences_.autoAdvance ? QStringLiteral(" 켬") : QStringLiteral(" 끔")));
+    player_->ShowMessage(OnOffMessage(Tr("playlist.autoAdvance"), preferences_.autoAdvance));
     ApplyRepeatMode();
     SaveCurrentSettings();
     SyncPlaylistPanel();
@@ -730,8 +744,7 @@ void MainWindow::ToggleAutoAdvance() {
 
 void MainWindow::ToggleRepeatOne() {
     preferences_.repeat = preferences_.repeat == RepeatMode::One ? RepeatMode::None : RepeatMode::One;
-    player_->ShowMessage(QStringLiteral("한 개 반복") +
-                         (preferences_.repeat == RepeatMode::One ? QStringLiteral(" 켬") : QStringLiteral(" 끔")));
+    player_->ShowMessage(OnOffMessage(Tr("playlist.repeatOne"), preferences_.repeat == RepeatMode::One));
     ApplyRepeatMode();
     SaveCurrentSettings();
     SyncPlaylistPanel();
@@ -742,8 +755,7 @@ void MainWindow::ToggleRepeatAll() {
     if (preferences_.repeat == RepeatMode::All) {
         preferences_.autoAdvance = true;
     }
-    player_->ShowMessage(QStringLiteral("전체 목록 반복") +
-                         (preferences_.repeat == RepeatMode::All ? QStringLiteral(" 켬") : QStringLiteral(" 끔")));
+    player_->ShowMessage(OnOffMessage(Tr("playlist.repeatAll"), preferences_.repeat == RepeatMode::All));
     ApplyRepeatMode();
     SaveCurrentSettings();
     SyncPlaylistPanel();
@@ -789,7 +801,7 @@ void MainWindow::OpenFromExplorer(const QString& path) {
     } else if (!currentVideoPath_.isEmpty()) {
         Open(path);
     } else {
-        const QString text = QStringLiteral("이 자막과 이름이 같은 영상 파일을 찾을 수 없습니다.\n\n") + path;
+        const QString text = Tr("message.noVideoNamedLikeSubtitle").arg(path);
         QMessageBox::information(this, QString::fromUtf8(kAppTitle), text);
     }
 }
@@ -874,7 +886,7 @@ void MainWindow::ReopenAfterStall() {
         AppLog::Write(QStringLiteral("app"), QStringLiteral("error"),
                       QStringLiteral("Still no data from the network drive at %1 s (read ahead to %2) after %3 reopens; giving up")
                           .arg(at, 0, 'f', 3).arg(cacheEnd).arg(stallReopenCount_));
-        player_->ShowMessage(QStringLiteral("네트워크 드라이브에서 데이터를 받지 못하고 있습니다"));
+        player_->ShowMessage(Tr("osd.networkGaveUp"));
         return;
     }
     ++stallReopenCount_;
@@ -898,7 +910,7 @@ void MainWindow::ReopenAfterStall() {
     keepWindowSize_ = true;
     ArmOpenRetry(currentVideoPath_, currentPreferredSubtitle_, at);
     OpenVideo(currentVideoPath_, currentPreferredSubtitle_, at);
-    player_->ShowMessage(QStringLiteral("네트워크 응답이 없어 다시 여는 중..."));
+    player_->ShowMessage(Tr("osd.networkReopening"));
 }
 
 void MainWindow::AddSubtitle(const QString& path) {
@@ -1059,7 +1071,7 @@ void MainWindow::FitWindowToVideo(double requestedScale, bool center) {
 
 void MainWindow::SetWindowSizePercent(int percent) {
     if (videoWidth_ <= 0) {
-        player_->ShowMessage(QStringLiteral("크기를 맞출 영상이 없습니다"));
+        player_->ShowMessage(Tr("osd.noVideoToFit"));
         return;
     }
     SetFullscreen(false);
@@ -1067,7 +1079,7 @@ void MainWindow::SetWindowSizePercent(int percent) {
         showNormal();
     }
     FitWindowToVideo(percent / 100.0, false);
-    player_->ShowMessage(QStringLiteral("화면 크기 %1%").arg(percent));
+    player_->ShowMessage(Tr("osd.windowSize").arg(percent));
     ShowControls();
 }
 
@@ -1144,7 +1156,7 @@ void MainWindow::OpenSettings() {
 
 void MainWindow::ShowChapterList() {
     if (playback_.chapters.empty()) {
-        player_->ShowMessage(QStringLiteral("챕터가 없습니다"));
+        player_->ShowMessage(Tr("osd.noChapters"));
         return;
     }
     const PopupPlace place = PopupPlaceForKeys();
@@ -1159,10 +1171,8 @@ void MainWindow::ShowChapterList() {
     if (picked && *picked < playback_.chapters.size()) {
         const Chapter& chapter = playback_.chapters[*picked];
         SeekWithPreview(chapter.time, true);
-        player_->ShowMessage(QStringLiteral("챕터 %1/%2: %3")
-                                 .arg(*picked + 1)
-                                 .arg(playback_.chapters.size())
-                                 .arg(chapter.title));
+        player_->ShowMessage(Tr("osd.chapter").arg(QString::number(*picked + 1),
+                                                     QString::number(playback_.chapters.size()), chapter.title));
     }
 }
 
@@ -1179,6 +1189,7 @@ void MainWindow::ApplyPreferences(const Preferences& preferences) {
     if (preferences.saveLogs != preferences_.saveLogs) {
         AppLog::SetEnabled(preferences.saveLogs);
         player_->SetLogMessages(preferences.saveLogs);
+        LogLanguage();
     }
     preferences_ = preferences;
     if (playlistPanel_) {
@@ -1462,12 +1473,12 @@ void MainWindow::RunShortcut(ShortcutAction action) {
 }
 
 void MainWindow::ChangeSpeed(double delta) {
-    player_->ShowMessage(QString::asprintf("배속 %g배", player_->ChangeSpeed(delta)));
+    player_->ShowMessage(Tr("osd.speed").arg(QString::asprintf("%g", player_->ChangeSpeed(delta))));
 }
 
 void MainWindow::SetSpeed(double speed) {
     player_->SetSpeed(speed);
-    player_->ShowMessage(QString::asprintf("배속 %g배", speed));
+    player_->ShowMessage(Tr("osd.speed").arg(QString::asprintf("%g", speed)));
 }
 
 void MainWindow::SetLoopStart() {
@@ -1497,12 +1508,12 @@ void MainWindow::StepFrame(bool forward) {
 
 void MainWindow::SetAspect(AspectMode aspect) {
     player_->SetAspect(aspect);
-    player_->ShowMessage(QStringLiteral("화면 비율: ") + AspectLabel(aspect));
+    player_->ShowMessage(Tr("osd.aspect").arg(AspectLabel(aspect)));
 }
 
 void MainWindow::SetRotation(int degrees) {
     player_->SetRotation(degrees);
-    player_->ShowMessage(degrees == 0 ? QStringLiteral("회전 안 함") : QStringLiteral("회전 %1도").arg(degrees));
+    player_->ShowMessage(degrees == 0 ? Tr("menu.rotationNone") : Tr("osd.rotation").arg(degrees));
 }
 
 void MainWindow::AdjustVideo(VideoAdjustment adjustment, int delta) {
@@ -1512,16 +1523,16 @@ void MainWindow::AdjustVideo(VideoAdjustment adjustment, int delta) {
 
 void MainWindow::ResetVideo() {
     player_->ResetVideoAdjustments();
-    player_->ShowMessage(QStringLiteral("영상 조정 초기화"));
+    player_->ShowMessage(Tr("osd.videoReset"));
 }
 
 void MainWindow::AdjustAudioDelay(double seconds) {
-    player_->ShowMessage(QString::asprintf("음성 싱크 %+.1f초", player_->ChangeAudioDelay(seconds)));
+    player_->ShowMessage(Tr("osd.audioDelay").arg(QString::asprintf("%+.1f", player_->ChangeAudioDelay(seconds))));
 }
 
 void MainWindow::ResetAudioDelay() {
     player_->ResetAudioDelay();
-    player_->ShowMessage(QStringLiteral("음성 싱크 +0.0초"));
+    player_->ShowMessage(Tr("osd.audioDelay").arg(QStringLiteral("+0.0")));
 }
 
 void MainWindow::CycleSubtitle() {
@@ -1541,14 +1552,14 @@ void MainWindow::CycleSubtitle() {
         passedSelected = passedSelected || track.selected;
     }
     if (!first) {
-        player_->ShowMessage(QStringLiteral("자막 없음"));
+        player_->ShowMessage(Tr("osd.noSubtitles"));
     } else if (next || !passedSelected) {
         const MediaTrack& target = next ? *next : *first;
         player_->SelectSubtitle(target.id);
-        player_->ShowMessage(QStringLiteral("자막: ") + TrackLabel(target));
+        player_->ShowMessage(Tr("osd.subtitle").arg(TrackLabel(target)));
     } else {
         player_->SelectSubtitle(std::nullopt);
-        player_->ShowMessage(QStringLiteral("자막 끔"));
+        player_->ShowMessage(Tr("osd.subtitlesOff"));
     }
 }
 
@@ -1570,9 +1581,9 @@ void MainWindow::CycleAudio() {
     }
     if (const MediaTrack* target = next ? next : first) {
         player_->SelectAudio(target->id);
-        player_->ShowMessage(QStringLiteral("오디오: ") + TrackLabel(*target));
+        player_->ShowMessage(Tr("osd.audio").arg(TrackLabel(*target)));
     } else {
-        player_->ShowMessage(QStringLiteral("오디오 없음"));
+        player_->ShowMessage(Tr("osd.noAudio"));
     }
 }
 
@@ -1866,7 +1877,7 @@ void MainWindow::HandleStateChanged(const PlaybackState& state) {
 
     if (delayChanged && announceSubtitleDelay_) {
         announceSubtitleDelay_ = false;
-        player_->ShowMessage(QString::asprintf("자막 싱크 %+.1f초", state.subtitleDelay));
+        player_->ShowMessage(Tr("osd.subtitleDelay").arg(QString::asprintf("%+.1f", state.subtitleDelay)));
     }
 
     if (state.loopStart && state.loopEnd && *state.loopEnd < *state.loopStart) {
@@ -1883,13 +1894,13 @@ void MainWindow::HandleStateChanged(const PlaybackState& state) {
     if (loopChanged && announceLoop_) {
         announceLoop_ = false;
         if (state.loopStart && state.loopEnd) {
-            player_->ShowMessage(QStringLiteral("구간 반복 %1 ~ %2").arg(FormatTime(*state.loopStart), FormatTime(*state.loopEnd)));
+            player_->ShowMessage(Tr("osd.loop").arg(FormatTime(*state.loopStart), FormatTime(*state.loopEnd)));
         } else if (state.loopStart) {
-            player_->ShowMessage(QStringLiteral("구간 시작 ") + FormatTime(*state.loopStart));
+            player_->ShowMessage(Tr("osd.loopStart").arg(FormatTime(*state.loopStart)));
         } else if (state.loopEnd) {
-            player_->ShowMessage(QStringLiteral("구간 끝 ") + FormatTime(*state.loopEnd));
+            player_->ShowMessage(Tr("osd.loopEnd").arg(FormatTime(*state.loopEnd)));
         } else {
-            player_->ShowMessage(QStringLiteral("구간 반복 해제"));
+            player_->ShowMessage(Tr("osd.loopCleared"));
         }
     }
 
@@ -2064,9 +2075,9 @@ void MainWindow::UpdateTitle(const PlaybackState& state) {
         if (state.duration) {
             title += QStringLiteral(" / ") + FormatTime(*state.duration);
         }
-        title += QStringLiteral(" | 볼륨 ") + QString::number(std::lround(state.volume)) + QLatin1Char('%');
+        title += QStringLiteral(" | ") + Tr("title.volume").arg(std::lround(state.volume));
         if (state.paused) {
-            title += QStringLiteral(" | 일시정지");
+            title += QStringLiteral(" | ") + Tr("title.paused");
         }
         title += QStringLiteral(" | ") + state.fileName;
     }

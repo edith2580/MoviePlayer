@@ -30,6 +30,8 @@ struct Preferences {
     bool hardwareDecoding = true;
     // Daily log files, for tracking down problems such as garbled frames. See AppLog.
     bool saveLogs = false;
+    // The language file's code, such as "ko". Empty follows the system. Applies after a restart.
+    QString language;
 
     bool operator==(const Preferences&) const = default;
 };

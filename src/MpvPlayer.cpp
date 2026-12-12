@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "AppLog.h"
+#include "I18n.h"
 
 namespace {
 
@@ -558,7 +559,7 @@ void MpvPlayer::UpdateChapters(const mpv_node& list) {
         if (item.format == MPV_FORMAT_NODE_MAP) {
             state_.chapters.push_back(ChapterFromNode(item));
             if (state_.chapters.back().title.isEmpty()) {
-                state_.chapters.back().title = QStringLiteral("챕터 ") + QString::number(i + 1);
+                state_.chapters.back().title = Tr("chapter.number").arg(i + 1);
             }
         }
     }

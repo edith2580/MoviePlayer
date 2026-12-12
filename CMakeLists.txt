@@ -126,6 +126,8 @@ set(PROJECT_SOURCES
     src/FileAssociation.h
     src/FileDialogs.cpp
     src/FileDialogs.h
+    src/I18n.cpp
+    src/I18n.h
     src/InfoDialog.cpp
     src/InfoDialog.h
     src/MainWindow.cpp
@@ -156,6 +158,14 @@ if(WIN32)
     list(APPEND PROJECT_SOURCES res/app.rc)
 endif()
 
+# Language files ship beside the program, as examples for translators and to be edited in
+# place. The app has them built in as well, so it works without them.
+file(GLOB LANGUAGE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/languages/*.json")
+if(APPLE)
+    list(APPEND PROJECT_SOURCES ${LANGUAGE_FILES})
+    set_source_files_properties(${LANGUAGE_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/languages)
+endif()
+
 add_executable(MoviePlayer WIN32 MACOSX_BUNDLE ${PROJECT_SOURCES})
 
 target_compile_definitions(MoviePlayer PRIVATE MOVIEPLAYER_VERSION="${PROJECT_VERSION}")
@@ -180,6 +190,9 @@ if(WIN32)
     add_custom_command(TARGET MoviePlayer POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:libmpv>" "$<TARGET_FILE_DIR:MoviePlayer>")
+    add_custom_command(TARGET MoviePlayer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:MoviePlayer>/languages"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LANGUAGE_FILES} "$<TARGET_FILE_DIR:MoviePlayer>/languages")
 
     # Deploy Qt runtime dependencies if windeployqt is available.
     get_target_property(QT_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
@@ -210,6 +223,7 @@ endif()
 if(WIN32)
     install(TARGETS MoviePlayer RUNTIME DESTINATION .)
     install(FILES "$<TARGET_FILE:libmpv>" LICENSE res/THIRD_PARTY_NOTICES.txt DESTINATION .)
+    install(FILES ${LANGUAGE_FILES} DESTINATION languages)
     if(WINDEPLOYQT_EXECUTABLE)
         install(CODE "
             execute_process(
@@ -252,6 +266,7 @@ else()
     install(TARGETS MoviePlayer RUNTIME DESTINATION bin)
     install(FILES packaging/linux/movieplayer.desktop DESTINATION share/applications)
     install(FILES LICENSE res/THIRD_PARTY_NOTICES.txt DESTINATION share/doc/movieplayer)
+    install(FILES ${LANGUAGE_FILES} DESTINATION share/movieplayer/languages)
     set(CPACK_GENERATOR "DEB")
     set(CPACK_PACKAGE_NAME "movieplayer")
     set(CPACK_PACKAGE_CONTACT "MoviePlayer Contributors <noreply@github.com>")

@@ -7,6 +7,7 @@
 #include <array>
 #include <functional>
 
+#include "I18n.h"
 #include "TimeFormat.h"
 
 namespace {
@@ -37,6 +38,11 @@ QString EscapeForMenu(const QString& text) {
 QString WithKey(const QString& label, const ShortcutTable& shortcuts, ShortcutAction action) {
     const KeyChord chord = shortcuts[static_cast<size_t>(action)];
     return chord == kNoKey ? label : label + QLatin1Char('\t') + KeyChordName(chord);
+}
+
+// The action's own name, as in the shortcut list.
+QString WithKey(ShortcutAction action, const ShortcutTable& shortcuts) {
+    return WithKey(ShortcutLabel(action), shortcuts, action);
 }
 
 QAction* AddItem(QMenu* menu, const QString& text, bool checked = false, bool enabled = true) {
@@ -76,19 +82,19 @@ PlaylistChoice ShowPlaylistMenu(QWidget* owner, PopupPlace place, const QStringL
     QMenu menu(owner);
     PlaylistChoice choice;
 
-    QObject::connect(AddItem(&menu, QStringLiteral("다음 파일 자동 재생"), autoAdvance), &QAction::triggered, [&] {
+    QObject::connect(AddItem(&menu, Tr("playlist.autoAdvance"), autoAdvance), &QAction::triggered, [&] {
         choice.action = PlaylistChoice::Action::ToggleAutoAdvance;
     });
-    QObject::connect(AddItem(&menu, QStringLiteral("한 개 반복"), repeat == RepeatMode::One), &QAction::triggered, [&] {
+    QObject::connect(AddItem(&menu, Tr("playlist.repeatOne"), repeat == RepeatMode::One), &QAction::triggered, [&] {
         choice.action = PlaylistChoice::Action::ToggleRepeatOne;
     });
-    QObject::connect(AddItem(&menu, QStringLiteral("전체 목록 반복"), repeat == RepeatMode::All), &QAction::triggered, [&] {
+    QObject::connect(AddItem(&menu, Tr("playlist.repeatAll"), repeat == RepeatMode::All), &QAction::triggered, [&] {
         choice.action = PlaylistChoice::Action::ToggleRepeatAll;
     });
     menu.addSeparator();
 
     if (files.isEmpty()) {
-        AddItem(&menu, QStringLiteral("재생 목록이 비어 있습니다"), false, false);
+        AddItem(&menu, Tr("playlist.empty"), false, false);
     }
     for (qsizetype i = 0; i < files.size(); ++i) {
         const QString name = QFileInfo(files[i]).fileName();
@@ -112,37 +118,37 @@ QString AspectLabel(AspectMode aspect) {
     case AspectMode::Ratio235x100:
         return QStringLiteral("2.35:1");
     case AspectMode::Stretch:
-        return QStringLiteral("창에 맞춰 늘리기");
+        return Tr("aspect.stretch");
     case AspectMode::Original:
         break;
     }
-    return QStringLiteral("원본 비율");
+    return Tr("aspect.original");
 }
 
 QString VideoAdjustmentLabel(VideoAdjustment adjustment) {
     switch (adjustment) {
     case VideoAdjustment::Contrast:
-        return QStringLiteral("대비");
+        return Tr("adjust.contrast");
     case VideoAdjustment::Saturation:
-        return QStringLiteral("채도");
+        return Tr("adjust.saturation");
     case VideoAdjustment::Hue:
-        return QStringLiteral("색조");
+        return Tr("adjust.hue");
     case VideoAdjustment::Gamma:
-        return QStringLiteral("감마");
+        return Tr("adjust.gamma");
     case VideoAdjustment::Brightness:
         break;
     }
-    return QStringLiteral("밝기");
+    return Tr("adjust.brightness");
 }
 
 QString TrackLabel(const MediaTrack& track) {
     QString label;
     if (!track.externalFileName.isEmpty()) {
-        label = track.externalFileName + QStringLiteral(" (외부)");
+        label = Tr("track.external").arg(track.externalFileName);
     } else {
         label = !track.title.isEmpty()      ? track.title
               : !track.language.isEmpty()   ? track.language
-                                            : QStringLiteral("트랙 ") + QString::number(track.id);
+                                            : Tr("track.number").arg(track.id);
         if (!track.title.isEmpty() && !track.language.isEmpty()) {
             label += QStringLiteral(" [") + track.language + QStringLiteral("]");
         }
@@ -161,18 +167,18 @@ MenuChoice ShowContextMenu(QWidget* owner, QPoint screenPoint, const PlaybackSta
     QMenu menu(owner);
     MenuChoice choice;
 
-    QObject::connect(AddItem(&menu, QStringLiteral("파일 열기...")), &QAction::triggered, [&] {
+    QObject::connect(AddItem(&menu, Tr("menu.openFile")), &QAction::triggered, [&] {
         choice.action = MenuChoice::Action::OpenVideo;
     });
     menu.addSeparator();
 
     // Subtitle menu
-    QMenu* subMenu = menu.addMenu(QStringLiteral("자막"));
+    QMenu* subMenu = menu.addMenu(Tr("menu.subtitles"));
     bool anySubSelected = false;
     for (const MediaTrack& track : state.tracks) {
         anySubSelected = anySubSelected || (track.type == TrackType::Subtitle && track.selected);
     }
-    QObject::connect(AddItem(subMenu, QStringLiteral("자막 끄기"), !anySubSelected, fileOpen), &QAction::triggered, [&] {
+    QObject::connect(AddItem(subMenu, Tr("menu.subtitlesOff"), !anySubSelected, fileOpen), &QAction::triggered, [&] {
         choice.action = MenuChoice::Action::SelectSubtitle;
         choice.trackId = std::nullopt;
     });
@@ -186,20 +192,20 @@ MenuChoice ShowContextMenu(QWidget* owner, QPoint screenPoint, const PlaybackSta
         }
     }
     subMenu->addSeparator();
-    QObject::connect(AddItem(subMenu, QStringLiteral("자막 파일 열기..."), false, fileOpen), &QAction::triggered, [&] {
+    QObject::connect(AddItem(subMenu, Tr("menu.openSubtitle"), false, fileOpen), &QAction::triggered, [&] {
         choice.action = MenuChoice::Action::OpenSubtitle;
     });
-    const QString subDelayText = QString::asprintf("싱크 초기화 (현재 %+.1f초)", state.subtitleDelay);
+    const QString subDelayText = Tr("menu.resetSubtitleDelay").arg(QString::asprintf("%+.1f", state.subtitleDelay));
     QObject::connect(AddItem(subMenu, subDelayText, false, state.subtitleDelay != 0.0), &QAction::triggered, [&] {
         choice.action = MenuChoice::Action::ResetSubtitleDelay;
     });
-    QMenu* encodingMenu = subMenu->addMenu(QStringLiteral("자막 인코딩"));
-    QObject::connect(AddItem(encodingMenu, QStringLiteral("한국어 (CP949)"), state.subtitleEncoding == SubtitleEncoding::Korean),
+    QMenu* encodingMenu = subMenu->addMenu(Tr("menu.subtitleEncoding"));
+    QObject::connect(AddItem(encodingMenu, Tr("menu.encodingKorean"), state.subtitleEncoding == SubtitleEncoding::Korean),
                      &QAction::triggered, [&] {
                          choice.action = MenuChoice::Action::SetSubtitleEncoding;
                          choice.encoding = SubtitleEncoding::Korean;
                      });
-    QObject::connect(AddItem(encodingMenu, QStringLiteral("자동 감지"), state.subtitleEncoding == SubtitleEncoding::Auto),
+    QObject::connect(AddItem(encodingMenu, Tr("menu.encodingAuto"), state.subtitleEncoding == SubtitleEncoding::Auto),
                      &QAction::triggered, [&] {
                          choice.action = MenuChoice::Action::SetSubtitleEncoding;
                          choice.encoding = SubtitleEncoding::Auto;
@@ -213,7 +219,7 @@ MenuChoice ShowContextMenu(QWidget* owner, QPoint screenPoint, const PlaybackSta
             break;
         }
     }
-    QMenu* audioMenu = menu.addMenu(QStringLiteral("오디오"));
+    QMenu* audioMenu = menu.addMenu(Tr("menu.audio"));
     audioMenu->setEnabled(fileOpen && hasAudio);
     for (const MediaTrack& track : state.tracks) {
         if (track.type == TrackType::Audio) {
@@ -225,61 +231,61 @@ MenuChoice ShowContextMenu(QWidget* owner, QPoint screenPoint, const PlaybackSta
         }
     }
     audioMenu->addSeparator();
-    const QString audioDelayText = QString::asprintf("음성 싱크 초기화 (현재 %+.1f초)", state.audioDelay);
+    const QString audioDelayText = Tr("menu.resetAudioDelay").arg(QString::asprintf("%+.1f", state.audioDelay));
     QObject::connect(AddItem(audioMenu, audioDelayText, false, state.audioDelay != 0.0), &QAction::triggered, [&] {
         choice.action = MenuChoice::Action::ResetAudioDelay;
     });
 
     // Playback menu
-    QMenu* playbackMenu = menu.addMenu(QStringLiteral("재생"));
-    QMenu* speedMenu = playbackMenu->addMenu(QStringLiteral("배속"));
+    QMenu* playbackMenu = menu.addMenu(Tr("menu.playback"));
+    QMenu* speedMenu = playbackMenu->addMenu(Tr("menu.speed"));
     for (double spd : kSpeeds) {
-        const QString label = QString::asprintf("%g배", spd);
+        const QString label = Tr("menu.speedValue").arg(QString::asprintf("%g", spd));
         QObject::connect(AddItem(speedMenu, label, state.speed == spd), &QAction::triggered, [&, spd] {
             choice.action = MenuChoice::Action::SetSpeed;
             choice.speed = spd;
         });
     }
     playbackMenu->addSeparator();
-    QObject::connect(AddItem(playbackMenu, WithKey(QStringLiteral("구간 반복 시작 지정"), shortcuts, ShortcutAction::LoopStart), false, fileOpen),
+    QObject::connect(AddItem(playbackMenu, WithKey(ShortcutAction::LoopStart, shortcuts), false, fileOpen),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::LoopStart; });
-    QObject::connect(AddItem(playbackMenu, WithKey(QStringLiteral("구간 반복 끝 지정"), shortcuts, ShortcutAction::LoopEnd), false, fileOpen),
+    QObject::connect(AddItem(playbackMenu, WithKey(ShortcutAction::LoopEnd, shortcuts), false, fileOpen),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::LoopEnd; });
-    QObject::connect(AddItem(playbackMenu, WithKey(QStringLiteral("구간 반복 해제"), shortcuts, ShortcutAction::LoopClear), false,
+    QObject::connect(AddItem(playbackMenu, WithKey(ShortcutAction::LoopClear, shortcuts), false,
                              state.loopStart.has_value() || state.loopEnd.has_value()),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::ClearLoop; });
     playbackMenu->addSeparator();
-    QObject::connect(AddItem(playbackMenu, WithKey(QStringLiteral("다음 프레임"), shortcuts, ShortcutAction::FrameForward), false, fileOpen),
+    QObject::connect(AddItem(playbackMenu, WithKey(ShortcutAction::FrameForward, shortcuts), false, fileOpen),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::StepForward; });
-    QObject::connect(AddItem(playbackMenu, WithKey(QStringLiteral("이전 프레임"), shortcuts, ShortcutAction::FrameBackward), false, fileOpen),
+    QObject::connect(AddItem(playbackMenu, WithKey(ShortcutAction::FrameBackward, shortcuts), false, fileOpen),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::StepBackward; });
 
     // Video menu
-    QMenu* videoMenu = menu.addMenu(QStringLiteral("영상"));
-    QMenu* aspectMenu = videoMenu->addMenu(QStringLiteral("화면 비율"));
+    QMenu* videoMenu = menu.addMenu(Tr("menu.video"));
+    QMenu* aspectMenu = videoMenu->addMenu(Tr("menu.aspect"));
     for (AspectMode asp : kAspects) {
         QObject::connect(AddItem(aspectMenu, AspectLabel(asp), state.aspect == asp), &QAction::triggered, [&, asp] {
             choice.action = MenuChoice::Action::SetAspect;
             choice.aspect = asp;
         });
     }
-    QMenu* rotationMenu = videoMenu->addMenu(QStringLiteral("회전"));
+    QMenu* rotationMenu = videoMenu->addMenu(Tr("menu.rotation"));
     for (int rot : kRotations) {
-        const QString label = rot == 0 ? QStringLiteral("회전 안 함") : QString::number(rot) + QStringLiteral("도");
+        const QString label = rot == 0 ? Tr("menu.rotationNone") : Tr("menu.rotationDegrees").arg(rot);
         QObject::connect(AddItem(rotationMenu, label, state.rotation == rot), &QAction::triggered, [&, rot] {
             choice.action = MenuChoice::Action::SetRotation;
             choice.rotation = rot;
         });
     }
-    QMenu* adjustMenu = videoMenu->addMenu(QStringLiteral("영상 조정"));
+    QMenu* adjustMenu = videoMenu->addMenu(Tr("menu.adjust"));
     bool anyAdjusted = false;
     for (size_t i = 0; i < kAdjustments.size(); ++i) {
         const int value = state.adjustments[i];
         anyAdjusted = anyAdjusted || value != 0;
         const VideoAdjustment adj = kAdjustments[i];
         const QString name = VideoAdjustmentLabel(adj);
-        const QString lower = QStringLiteral("%1 낮추기 (현재 %2)").arg(name, QString::asprintf("%+d", value));
-        const QString raise = QStringLiteral("%1 높이기 (현재 %2)").arg(name, QString::asprintf("%+d", value));
+        const QString lower = Tr("menu.adjustLower").arg(name, QString::asprintf("%+d", value));
+        const QString raise = Tr("menu.adjustRaise").arg(name, QString::asprintf("%+d", value));
         QObject::connect(AddItem(adjustMenu, WithKey(lower, shortcuts, kLowerActions[i])), &QAction::triggered, [&, adj] {
             choice.action = MenuChoice::Action::AdjustVideo;
             choice.adjustment = adj;
@@ -292,11 +298,11 @@ MenuChoice ShowContextMenu(QWidget* owner, QPoint screenPoint, const PlaybackSta
         });
     }
     adjustMenu->addSeparator();
-    QObject::connect(AddItem(adjustMenu, WithKey(QStringLiteral("모두 초기화"), shortcuts, ShortcutAction::VideoReset), false, anyAdjusted),
+    QObject::connect(AddItem(adjustMenu, WithKey(Tr("menu.resetAll"), shortcuts, ShortcutAction::VideoReset), false, anyAdjusted),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::ResetVideo; });
 
     menu.addSeparator();
-    QObject::connect(AddItem(&menu, WithKey(QStringLiteral("설정..."), shortcuts, ShortcutAction::OpenSettings)),
+    QObject::connect(AddItem(&menu, WithKey(Tr("menu.settings"), shortcuts, ShortcutAction::OpenSettings)),
                      &QAction::triggered, [&] { choice.action = MenuChoice::Action::OpenSettings; });
 
     menu.exec(screenPoint);

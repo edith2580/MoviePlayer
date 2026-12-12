@@ -65,14 +65,15 @@ inline constexpr KeyChord kAltFlag = static_cast<int>(Qt::AltModifier);
 using ShortcutTable = std::array<KeyChord, kShortcutCount>;
 
 struct ShortcutInfo {
-    const char* settingsName;
-    const char* label;
+    const char* settingsName;  // Also names its text in the language files: "shortcut.<settingsName>".
     KeyChord defaultKey;
     bool repeats;  // Whether holding the key down keeps doing it.
 };
 
 const std::array<ShortcutInfo, kShortcutCount>& AllShortcuts();
 const ShortcutInfo& GetShortcutInfo(ShortcutAction action);
+// What the action is called in the chosen language.
+QString ShortcutLabel(ShortcutAction action);
 ShortcutTable DefaultShortcuts();
 
 // Extracts the normalized key + modifiers from a Qt key event.

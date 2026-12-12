@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "ContextMenu.h"
+#include "I18n.h"
 #include "TimeFormat.h"
 
 #if defined(Q_OS_WIN)
@@ -88,7 +89,7 @@ QString Fps(const std::optional<double>& fps) {
 }
 
 QString Seconds(double seconds, int decimals) {
-    return QString::asprintf("%+.*f초", decimals, seconds);
+    return Tr("info.seconds").arg(QString::asprintf("%+.*f", decimals, seconds));
 }
 
 QString HdrDescription(const QString& transfer, const QString& matrix) {
@@ -96,20 +97,19 @@ QString HdrDescription(const QString& transfer, const QString& matrix) {
         return {};
     }
     if (matrix == QLatin1String("dolbyvision")) {
-        return QStringLiteral("예 (Dolby Vision)");
+        return Tr("info.yesWith").arg(QStringLiteral("Dolby Vision"));
     }
-    return transfer == QLatin1String("pq")  ? QStringLiteral("예 (PQ)")
-         : transfer == QLatin1String("hlg") ? QStringLiteral("예 (HLG)")
-                                            : QStringLiteral("아니요");
+    return transfer == QLatin1String("pq")  ? Tr("info.yesWith").arg(QStringLiteral("PQ"))
+         : transfer == QLatin1String("hlg") ? Tr("info.yesWith").arg(QStringLiteral("HLG"))
+                                            : Tr("info.no");
 }
 
 QString ChannelConversion(const QString& source, const QString& output, double sourceCount, double outputCount) {
     if (outputCount == sourceCount) {
-        return source == output ? QStringLiteral("없음")
-                                : QStringLiteral("배치 변환 (%1 → %2)").arg(source, output);
+        return source == output ? Tr("info.none")
+                                : Tr("info.channelRemap").arg(source, output);
     }
-    return (outputCount < sourceCount ? QStringLiteral("다운믹스 (") : QStringLiteral("업믹스 (")) +
-           source + QStringLiteral(" → ") + output + QLatin1Char(')');
+    return Tr(outputCount < sourceCount ? "info.downmix" : "info.upmix").arg(source, output);
 }
 
 const MediaTrack* SelectedTrack(const PlaybackState& state, TrackType type) {
@@ -145,10 +145,10 @@ QString TrackDescription(const MediaTrack& track) {
     parts.push_back(track.bitrate > 0 ? Bitrate(static_cast<double>(track.bitrate)) : QString());
     parts.push_back(track.language);
     parts.push_back(track.title);
-    parts.push_back(track.isDefault ? QStringLiteral("기본") : QString());
-    parts.push_back(track.forced ? QStringLiteral("강제") : QString());
-    parts.push_back(track.externalFileName.isEmpty() ? QString() : QStringLiteral("외부 파일 ") + track.externalFileName);
-    parts.push_back(track.selected ? QStringLiteral("사용 중") : QString());
+    parts.push_back(track.isDefault ? Tr("info.trackDefault") : QString());
+    parts.push_back(track.forced ? Tr("info.trackForced") : QString());
+    parts.push_back(track.externalFileName.isEmpty() ? QString() : Tr("info.trackExternalFile").arg(track.externalFileName));
+    parts.push_back(track.selected ? Tr("info.trackInUse") : QString());
     return Join(parts);
 }
 
@@ -169,13 +169,13 @@ void AddScreenFallbackRows(Rows& rows, QWidget* window) {
         return;
     }
     const QSize physSize = screen->size() * screen->devicePixelRatio();
-    rows.Add(QStringLiteral("해상도"), QStringLiteral("%1 x %2").arg(physSize.width()).arg(physSize.height()));
+    rows.Add(Tr("info.resolution"), QStringLiteral("%1 x %2").arg(physSize.width()).arg(physSize.height()));
     if (screen->refreshRate() > 0.0) {
-        rows.Add(QStringLiteral("주사율"), Whole(screen->refreshRate()) + QStringLiteral(" Hz"));
+        rows.Add(Tr("info.refreshRate"), Whole(screen->refreshRate()) + QStringLiteral(" Hz"));
     }
-    rows.Add(QStringLiteral("화면 배율"), Whole(screen->devicePixelRatio() * 100.0) + QLatin1Char('%'));
+    rows.Add(Tr("info.scaling"), Whole(screen->devicePixelRatio() * 100.0) + QLatin1Char('%'));
     if (screen->depth() >= 24) {
-        rows.Add(QStringLiteral("색 깊이"), QString::number(screen->depth() / 3) + QStringLiteral("비트"));
+        rows.Add(Tr("info.colorDepth"), Tr("info.bits").arg(screen->depth() / 3));
     }
 }
 
@@ -205,7 +205,7 @@ QString WindowsVersion() {
     if (!release.isEmpty()) {
         text += QLatin1Char(' ') + release;
     }
-    return text + QStringLiteral(" (빌드 ") + QString::number(version.dwBuildNumber) + QLatin1Char(')');
+    return Tr("info.windowsBuild").arg(text, QString::number(version.dwBuildNumber));
 }
 
 QString DriverVersion(IDXGIAdapter1& adapter) {
@@ -226,24 +226,24 @@ void AddMonitorRows(Rows& rows, IDXGIOutput& output, HWND hwnd) {
     DEVMODEW mode{};
     mode.dmSize = sizeof(mode);
     if (EnumDisplaySettingsW(description.DeviceName, ENUM_CURRENT_SETTINGS, &mode)) {
-        rows.Add(QStringLiteral("해상도"), QStringLiteral("%1 x %2").arg(mode.dmPelsWidth).arg(mode.dmPelsHeight));
-        rows.Add(QStringLiteral("주사율"), QString::number(mode.dmDisplayFrequency) + QStringLiteral(" Hz"));
+        rows.Add(Tr("info.resolution"), QStringLiteral("%1 x %2").arg(mode.dmPelsWidth).arg(mode.dmPelsHeight));
+        rows.Add(Tr("info.refreshRate"), QString::number(mode.dmDisplayFrequency) + QStringLiteral(" Hz"));
     }
     if (hwnd) {
-        rows.Add(QStringLiteral("화면 배율"), QString::number(MulDiv(static_cast<int>(GetDpiForWindow(hwnd)), 100, 96)) + QLatin1Char('%'));
+        rows.Add(Tr("info.scaling"), QString::number(MulDiv(static_cast<int>(GetDpiForWindow(hwnd)), 100, 96)) + QLatin1Char('%'));
     }
     const bool hdr = description.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
-    rows.Add(QStringLiteral("HDR"), hdr ? QStringLiteral("켜짐") : QStringLiteral("꺼짐"));
-    rows.Add(QStringLiteral("색 깊이"), QString::number(description.BitsPerColor) + QStringLiteral("비트"));
+    rows.Add(QStringLiteral("HDR"), hdr ? Tr("info.on") : Tr("info.off"));
+    rows.Add(Tr("info.colorDepth"), Tr("info.bits").arg(description.BitsPerColor));
     if (description.MaxLuminance > 0.0f) {
-        rows.Add(QStringLiteral("최대 밝기"), Whole(description.MaxLuminance) + QStringLiteral(" nit"));
+        rows.Add(Tr("info.peakBrightness"), Whole(description.MaxLuminance) + QStringLiteral(" nit"));
     }
 }
 
 void AddGraphicsRows(Rows& rows, QWidget* window) {
     ComPtr<IDXGIFactory1> factory;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
-        rows.Group(QStringLiteral("현재 모니터"));
+        rows.Group(Tr("info.groupMonitor"));
         AddScreenFallbackRows(rows, window);
         return;
     }
@@ -267,19 +267,19 @@ void AddGraphicsRows(Rows& rows, QWidget* window) {
         }
     }
 
-    rows.Group(QStringLiteral("그래픽"));
+    rows.Group(Tr("info.groupGraphics"));
     for (size_t i = 0; i < adapters.size(); ++i) {
         DXGI_ADAPTER_DESC1 description{};
         adapters[i]->GetDesc1(&description);
         const QString suffix = adapters.size() > 1 ? QLatin1Char(' ') + QString::number(i + 1) : QString();
-        rows.Add(QStringLiteral("그래픽 카드") + suffix, QString::fromWCharArray(description.Description));
+        rows.Add(Tr("info.graphicsCard") + suffix, QString::fromWCharArray(description.Description));
         if (description.DedicatedVideoMemory > 0) {
-            rows.Add(QStringLiteral("전용 메모리") + suffix, Bytes(static_cast<double>(description.DedicatedVideoMemory)));
+            rows.Add(Tr("info.dedicatedMemory") + suffix, Bytes(static_cast<double>(description.DedicatedVideoMemory)));
         }
-        rows.Add(QStringLiteral("드라이버") + suffix, DriverVersion(*adapters[i].Get()));
+        rows.Add(Tr("info.driver") + suffix, DriverVersion(*adapters[i].Get()));
     }
 
-    rows.Group(QStringLiteral("현재 모니터"));
+    rows.Group(Tr("info.groupMonitor"));
     if (monitorOutput) {
         AddMonitorRows(rows, *monitorOutput.Get(), hwnd);
     } else {
@@ -295,120 +295,120 @@ std::vector<InfoRow> BuildPlaybackRows(const MpvPlayer& player, const PlaybackSt
     std::vector<InfoRow> list;
     Rows rows(list);
 
-    rows.Group(QStringLiteral("재생"));
-    rows.Add(QStringLiteral("상태"),
+    rows.Group(Tr("info.groupPlayback"));
+    rows.Add(Tr("info.status"),
              state.fileName.isEmpty() ? QString()
-             : state.atEnd            ? QStringLiteral("끝남")
-             : state.paused           ? QStringLiteral("일시정지")
-                                      : QStringLiteral("재생 중"));
+             : state.atEnd            ? Tr("info.ended")
+             : state.paused           ? Tr("info.paused")
+                                      : Tr("info.playing"));
     if (state.position) {
         QString position = FormatTime(*state.position);
         if (state.duration && *state.duration > 0.0) {
             position += QStringLiteral(" / ") + FormatTime(*state.duration) +
                         QStringLiteral(" (") + Whole(*state.position / *state.duration * 100.0) + QStringLiteral("%)");
         }
-        rows.Add(QStringLiteral("위치"), position);
+        rows.Add(Tr("info.position"), position);
     }
-    rows.Add(QStringLiteral("배속"), QString::asprintf("%g배", state.speed));
-    rows.Add(QStringLiteral("볼륨"), Whole(state.volume) + QLatin1Char('%'));
+    rows.Add(Tr("info.speed"), Tr("menu.speedValue").arg(QString::asprintf("%g", state.speed)));
+    rows.Add(Tr("info.volume"), Whole(state.volume) + QLatin1Char('%'));
     if (state.chapter && *state.chapter >= 0 && static_cast<size_t>(*state.chapter) < state.chapters.size()) {
         const Chapter& chapter = state.chapters[static_cast<size_t>(*state.chapter)];
-        rows.Add(QStringLiteral("챕터"),
+        rows.Add(Tr("info.chapter"),
                  QStringLiteral("%1 / %2: %3").arg(*state.chapter + 1).arg(state.chapters.size()).arg(chapter.title));
     }
     if (state.loopStart || state.loopEnd) {
-        rows.Add(QStringLiteral("구간 반복"),
-                 (state.loopStart ? FormatTime(*state.loopStart) : QStringLiteral("처음")) +
+        rows.Add(Tr("info.loop"),
+                 (state.loopStart ? FormatTime(*state.loopStart) : Tr("info.loopFromStart")) +
                  QStringLiteral(" ~ ") +
-                 (state.loopEnd ? FormatTime(*state.loopEnd) : QStringLiteral("끝")));
+                 (state.loopEnd ? FormatTime(*state.loopEnd) : Tr("info.loopToEnd")));
     }
     if (state.aspect != AspectMode::Original) {
-        rows.Add(QStringLiteral("화면 비율"), AspectLabel(state.aspect));
+        rows.Add(Tr("info.aspect"), AspectLabel(state.aspect));
     }
     if (state.rotation != 0) {
-        rows.Add(QStringLiteral("회전"), QString::number(state.rotation) + QStringLiteral("도"));
+        rows.Add(Tr("info.rotation"), Tr("menu.rotationDegrees").arg(state.rotation));
     }
 
-    rows.Group(QStringLiteral("비디오"));
+    rows.Group(Tr("info.groupVideo"));
     if (const MediaTrack* track = SelectedTrack(state, TrackType::Other)) {
-        rows.Add(QStringLiteral("코덱"), Join({track->codecDescription.isEmpty() ? track->codec : track->codecDescription, track->codecProfile}));
+        rows.Add(Tr("info.codec"), Join({track->codecDescription.isEmpty() ? track->codec : track->codecDescription, track->codecProfile}));
     }
     const QString hardware = player.PropertyText("hwdec-current");
     if (!player.PropertyText("video-format").isEmpty()) {
-        rows.Add(QStringLiteral("디코더"),
-                 hardware.isEmpty() || hardware == QLatin1String("no") ? QStringLiteral("소프트웨어")
-                                                                       : QStringLiteral("하드웨어 (") + hardware + QLatin1Char(')'));
+        rows.Add(Tr("info.decoder"),
+                 hardware.isEmpty() || hardware == QLatin1String("no") ? Tr("info.software")
+                                                                       : Tr("info.hardwareWith").arg(hardware));
     }
-    rows.Add(QStringLiteral("원본 크기"), Size(player.PropertyNumber("video-params/w"), player.PropertyNumber("video-params/h")));
-    rows.Add(QStringLiteral("화면에 맞춘 크기"), Size(player.PropertyNumber("osd-dimensions/w"), player.PropertyNumber("osd-dimensions/h")));
+    rows.Add(Tr("info.sourceSize"), Size(player.PropertyNumber("video-params/w"), player.PropertyNumber("video-params/h")));
+    rows.Add(Tr("info.displaySize"), Size(player.PropertyNumber("osd-dimensions/w"), player.PropertyNumber("osd-dimensions/h")));
     const QString hardwareFormat = player.PropertyText("video-params/hw-pixelformat");
-    rows.Add(QStringLiteral("픽셀 형식"), hardwareFormat.isEmpty() ? player.PropertyText("video-params/pixelformat") : hardwareFormat);
+    rows.Add(Tr("info.pixelFormat"), hardwareFormat.isEmpty() ? player.PropertyText("video-params/pixelformat") : hardwareFormat);
     const QString matrix = player.PropertyText("video-params/colormatrix");
     rows.Add(QStringLiteral("HDR"), HdrDescription(player.PropertyText("video-params/gamma"), matrix));
-    rows.Add(QStringLiteral("행렬"), matrix);
-    rows.Add(QStringLiteral("색 영역"), player.PropertyText("video-params/primaries"));
+    rows.Add(Tr("info.matrix"), matrix);
+    rows.Add(Tr("info.primaries"), player.PropertyText("video-params/primaries"));
     const QString transfer = player.PropertyText("video-params/gamma");
-    rows.Add(QStringLiteral("전달 함수"), transfer);
+    rows.Add(Tr("info.transfer"), transfer);
     if (transfer == QLatin1String("pq") || transfer == QLatin1String("hlg")) {
         const std::optional<double> peak = player.PropertyNumber("video-params/sig-peak");
-        rows.Add(QStringLiteral("HDR 최대 밝기"), peak && *peak > 0.0 ? Whole(*peak * kSdrReferenceNits) + QStringLiteral(" nit") : QString());
+        rows.Add(Tr("info.hdrPeak"), peak && *peak > 0.0 ? Whole(*peak * kSdrReferenceNits) + QStringLiteral(" nit") : QString());
     }
-    rows.Add(QStringLiteral("파일의 프레임 속도"), Fps(player.PropertyNumber("container-fps")));
-    rows.Add(QStringLiteral("출력 프레임 속도"), Fps(player.PropertyNumber("estimated-vf-fps")));
-    rows.Add(QStringLiteral("모니터 주사율"), Fps(player.PropertyNumber("display-fps")));
-    rows.Add(QStringLiteral("비트레이트"), Bitrate(player.PropertyNumber("video-bitrate")));
+    rows.Add(Tr("info.fileFps"), Fps(player.PropertyNumber("container-fps")));
+    rows.Add(Tr("info.outputFps"), Fps(player.PropertyNumber("estimated-vf-fps")));
+    rows.Add(Tr("info.displayFps"), Fps(player.PropertyNumber("display-fps")));
+    rows.Add(Tr("info.bitrate"), Bitrate(player.PropertyNumber("video-bitrate")));
     const auto count = [&](const char* name) {
         const std::optional<double> value = player.PropertyNumber(name);
         return value ? Whole(*value) : QString();
     };
-    rows.Add(QStringLiteral("버린 프레임 (출력)"), count("frame-drop-count"));
-    rows.Add(QStringLiteral("버린 프레임 (디코더)"), count("decoder-frame-drop-count"));
-    rows.Add(QStringLiteral("늦은 프레임"), count("vo-delayed-frame-count"));
+    rows.Add(Tr("info.droppedOutput"), count("frame-drop-count"));
+    rows.Add(Tr("info.droppedDecoder"), count("decoder-frame-drop-count"));
+    rows.Add(Tr("info.delayedFrames"), count("vo-delayed-frame-count"));
 
-    rows.Group(QStringLiteral("오디오"));
+    rows.Group(Tr("info.groupAudio"));
     if (const MediaTrack* track = SelectedTrack(state, TrackType::Audio)) {
-        rows.Add(QStringLiteral("코덱"), track->codecDescription.isEmpty() ? track->codec : track->codecDescription);
-        rows.Add(QStringLiteral("언어"), track->language);
+        rows.Add(Tr("info.codec"), track->codecDescription.isEmpty() ? track->codec : track->codecDescription);
+        rows.Add(Tr("info.language"), track->language);
     }
     const std::optional<double> sampleRate = player.PropertyNumber("audio-params/samplerate");
-    rows.Add(QStringLiteral("샘플레이트"), sampleRate ? Number(*sampleRate / 1000.0, 1) + QStringLiteral(" kHz") : QString());
+    rows.Add(Tr("info.sampleRate"), sampleRate ? Number(*sampleRate / 1000.0, 1) + QStringLiteral(" kHz") : QString());
     const std::optional<double> outputRate = player.PropertyNumber("audio-out-params/samplerate");
     if (outputRate && sampleRate && *outputRate != *sampleRate) {
-        rows.Add(QStringLiteral("출력 샘플레이트"), Number(*outputRate / 1000.0, 1) + QStringLiteral(" kHz"));
+        rows.Add(Tr("info.outputSampleRate"), Number(*outputRate / 1000.0, 1) + QStringLiteral(" kHz"));
     }
     const QString sourceChannels = player.PropertyText("audio-params/hr-channels");
     const QString outputChannels = player.PropertyText("audio-out-params/hr-channels");
-    rows.Add(QStringLiteral("원본 채널"), sourceChannels);
-    rows.Add(QStringLiteral("출력 채널"), outputChannels);
+    rows.Add(Tr("info.sourceChannels"), sourceChannels);
+    rows.Add(Tr("info.outputChannels"), outputChannels);
     const std::optional<double> sourceCount = player.PropertyNumber("audio-params/channel-count");
     const std::optional<double> outputCount = player.PropertyNumber("audio-out-params/channel-count");
     if (sourceCount && outputCount) {
-        rows.Add(QStringLiteral("채널 변환"), ChannelConversion(sourceChannels, outputChannels, *sourceCount, *outputCount));
+        rows.Add(Tr("info.channelConversion"), ChannelConversion(sourceChannels, outputChannels, *sourceCount, *outputCount));
     }
-    rows.Add(QStringLiteral("샘플 형식"), player.PropertyText("audio-params/format"));
-    rows.Add(QStringLiteral("비트레이트"), Bitrate(player.PropertyNumber("audio-bitrate")));
-    rows.Add(QStringLiteral("출력"), player.PropertyText("current-ao"));
+    rows.Add(Tr("info.sampleFormat"), player.PropertyText("audio-params/format"));
+    rows.Add(Tr("info.bitrate"), Bitrate(player.PropertyNumber("audio-bitrate")));
+    rows.Add(Tr("info.audioOutput"), player.PropertyText("current-ao"));
     const std::optional<double> avSync = player.PropertyNumber("avsync");
-    rows.Add(QStringLiteral("영상과의 차이"), avSync ? Number(*avSync * 1000.0, 1) + QStringLiteral(" ms") : QString());
+    rows.Add(Tr("info.avSync"), avSync ? Number(*avSync * 1000.0, 1) + QStringLiteral(" ms") : QString());
     if (state.audioDelay != 0.0) {
-        rows.Add(QStringLiteral("음성 싱크"), Seconds(state.audioDelay, 1));
+        rows.Add(Tr("info.audioDelay"), Seconds(state.audioDelay, 1));
     }
 
-    rows.Group(QStringLiteral("자막"));
+    rows.Group(Tr("info.groupSubtitles"));
     if (const MediaTrack* track = SelectedTrack(state, TrackType::Subtitle)) {
-        rows.Add(QStringLiteral("트랙"), TrackLabel(*track));
+        rows.Add(Tr("info.track"), TrackLabel(*track));
     } else if (!state.fileName.isEmpty()) {
-        rows.Add(QStringLiteral("트랙"), QStringLiteral("없음"));
+        rows.Add(Tr("info.track"), Tr("info.none"));
     }
     if (state.subtitleDelay != 0.0) {
-        rows.Add(QStringLiteral("싱크"), Seconds(state.subtitleDelay, 1));
+        rows.Add(Tr("info.subtitleDelay"), Seconds(state.subtitleDelay, 1));
     }
 
-    rows.Group(QStringLiteral("버퍼"));
+    rows.Group(Tr("info.groupBuffer"));
     const std::optional<double> cached = player.PropertyNumber("demuxer-cache-duration");
-    rows.Add(QStringLiteral("미리 읽은 시간"), cached ? Number(*cached, 1) + QStringLiteral("초") : QString());
+    rows.Add(Tr("info.cached"), cached ? Tr("info.seconds").arg(Number(*cached, 1)) : QString());
     const std::optional<double> readSpeed = player.PropertyNumber("cache-speed");
-    rows.Add(QStringLiteral("읽기 속도"), readSpeed ? Bytes(*readSpeed) + QStringLiteral("/s") : QString());
+    rows.Add(Tr("info.readSpeed"), readSpeed ? Bytes(*readSpeed) + QStringLiteral("/s") : QString());
     return list;
 }
 
@@ -416,32 +416,32 @@ std::vector<InfoRow> BuildFileRows(const MpvPlayer& player, const PlaybackState&
     std::vector<InfoRow> list;
     Rows rows(list);
 
-    rows.Group(QStringLiteral("파일"));
-    rows.Add(QStringLiteral("이름"), state.fileName);
-    rows.Add(QStringLiteral("경로"), player.PropertyText("path"));
+    rows.Group(Tr("info.groupFile"));
+    rows.Add(Tr("info.name"), state.fileName);
+    rows.Add(Tr("info.path"), player.PropertyText("path"));
     const std::optional<double> size = player.PropertyNumber("file-size");
-    rows.Add(QStringLiteral("크기"), size ? Bytes(*size) : QString());
-    rows.Add(QStringLiteral("형식"), player.PropertyText("file-format"));
+    rows.Add(Tr("info.size"), size ? Bytes(*size) : QString());
+    rows.Add(Tr("info.format"), player.PropertyText("file-format"));
     if (state.duration && *state.duration > 0.0) {
-        rows.Add(QStringLiteral("길이"), FormatTime(*state.duration));
-        rows.Add(QStringLiteral("평균 비트레이트"), size ? Bitrate(*size * 8.0 / *state.duration) : QString());
+        rows.Add(Tr("info.duration"), FormatTime(*state.duration));
+        rows.Add(Tr("info.averageBitrate"), size ? Bitrate(*size * 8.0 / *state.duration) : QString());
     }
-    rows.Add(QStringLiteral("챕터"), state.chapters.empty() ? QString() : QString::number(state.chapters.size()) + QStringLiteral("개"));
+    rows.Add(Tr("info.chapters"), state.chapters.empty() ? QString() : Tr("info.count").arg(state.chapters.size()));
 
-    rows.Group(QStringLiteral("메타데이터"));
+    rows.Group(Tr("info.groupMetadata"));
     for (const auto& [key, value] : state.metadata) {
         rows.Add(key, value);
     }
 
     for (const auto& [type, group, label] : {
-             std::tuple{TrackType::Other, QStringLiteral("비디오 트랙"), QStringLiteral("비디오 ")},
-             std::tuple{TrackType::Audio, QStringLiteral("오디오 트랙"), QStringLiteral("오디오 ")},
-             std::tuple{TrackType::Subtitle, QStringLiteral("자막 트랙"), QStringLiteral("자막 ")},
+             std::tuple{TrackType::Other, "info.groupVideoTracks", "info.videoTrack"},
+             std::tuple{TrackType::Audio, "info.groupAudioTracks", "info.audioTrack"},
+             std::tuple{TrackType::Subtitle, "info.groupSubtitleTracks", "info.subtitleTrack"},
          }) {
-        rows.Group(group);
+        rows.Group(Tr(group));
         for (const MediaTrack& track : state.tracks) {
             if (track.type == type) {
-                rows.Add(label + QString::number(track.id), TrackDescription(track));
+                rows.Add(Tr(label).arg(track.id), TrackDescription(track));
             }
         }
     }
@@ -452,30 +452,30 @@ std::vector<InfoRow> BuildSystemRows(const MpvPlayer& player, QWidget* window) {
     std::vector<InfoRow> list;
     Rows rows(list);
 
-    rows.Group(QStringLiteral("플레이어"));
+    rows.Group(Tr("info.groupPlayer"));
     rows.Add(QStringLiteral("mpv"), player.PropertyText("mpv-version"));
     rows.Add(QStringLiteral("FFmpeg"), player.PropertyText("ffmpeg-version"));
     rows.Add(QStringLiteral("libass"), LibassVersion(player.PropertyNumber("libass-version")));
-    rows.Add(QStringLiteral("영상 출력"), player.PropertyText("current-vo"));
-    rows.Add(QStringLiteral("그래픽 API"), player.PropertyText("current-gpu-context"));
+    rows.Add(Tr("info.videoOutput"), player.PropertyText("current-vo"));
+    rows.Add(Tr("info.graphicsApi"), player.PropertyText("current-gpu-context"));
 
 #if defined(Q_OS_WIN)
     PROCESS_MEMORY_COUNTERS memory{};
     if (GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory))) {
-        rows.Add(QStringLiteral("사용 중인 메모리"), Bytes(static_cast<double>(memory.WorkingSetSize)));
+        rows.Add(Tr("info.memoryInUse"), Bytes(static_cast<double>(memory.WorkingSetSize)));
     }
 
     AddGraphicsRows(rows, window);
 
-    rows.Group(QStringLiteral("시스템"));
-    rows.Add(QStringLiteral("운영체제"), WindowsVersion());
-    rows.Add(QStringLiteral("프로세서"), RegistryText(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString"));
-    rows.Add(QStringLiteral("논리 프로세서"), QString::number(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)) + QStringLiteral("개"));
+    rows.Group(Tr("info.groupSystem"));
+    rows.Add(Tr("info.os"), WindowsVersion());
+    rows.Add(Tr("info.processor"), RegistryText(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString"));
+    rows.Add(Tr("info.logicalProcessors"), Tr("info.count").arg(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)));
     MEMORYSTATUSEX systemMemory{sizeof(systemMemory)};
     if (GlobalMemoryStatusEx(&systemMemory)) {
         const double total = static_cast<double>(systemMemory.ullTotalPhys);
         const double available = static_cast<double>(systemMemory.ullAvailPhys);
-        rows.Add(QStringLiteral("메모리"), Bytes(total) + QStringLiteral(" (사용 가능 ") + Bytes(available) + QLatin1Char(')'));
+        rows.Add(Tr("info.memory"), Tr("info.memoryAvailable").arg(Bytes(total), Bytes(available)));
     }
 #elif defined(Q_OS_LINUX)
     {
@@ -485,16 +485,16 @@ std::vector<InfoRow> BuildSystemRows(const MpvPlayer& player, QWidget* window) {
             if (fields.size() >= 2) {
                 const double rssBytes = fields[1].toLongLong() * static_cast<double>(sysconf(_SC_PAGESIZE));
                 if (rssBytes > 0.0) {
-                    rows.Add(QStringLiteral("사용 중인 메모리"), Bytes(rssBytes));
+                    rows.Add(Tr("info.memoryInUse"), Bytes(rssBytes));
                 }
             }
         }
     }
-    rows.Group(QStringLiteral("현재 모니터"));
+    rows.Group(Tr("info.groupMonitor"));
     AddScreenFallbackRows(rows, window);
 
-    rows.Group(QStringLiteral("시스템"));
-    rows.Add(QStringLiteral("운영체제"), QSysInfo::prettyProductName());
+    rows.Group(Tr("info.groupSystem"));
+    rows.Add(Tr("info.os"), QSysInfo::prettyProductName());
     {
         QFile cpuinfo(QStringLiteral("/proc/cpuinfo"));
         if (cpuinfo.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -503,14 +503,14 @@ std::vector<InfoRow> BuildSystemRows(const MpvPlayer& player, QWidget* window) {
                 if (line.startsWith(QLatin1String("model name"))) {
                     const qsizetype colon = line.indexOf(QLatin1Char(':'));
                     if (colon >= 0) {
-                        rows.Add(QStringLiteral("프로세서"), line.mid(colon + 1).trimmed());
+                        rows.Add(Tr("info.processor"), line.mid(colon + 1).trimmed());
                         break;
                     }
                 }
             }
         }
     }
-    rows.Add(QStringLiteral("논리 프로세서"), QString::number(QThread::idealThreadCount()) + QStringLiteral("개"));
+    rows.Add(Tr("info.logicalProcessors"), Tr("info.count").arg(QThread::idealThreadCount()));
     {
         QFile meminfo(QStringLiteral("/proc/meminfo"));
         if (meminfo.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -525,8 +525,8 @@ std::vector<InfoRow> BuildSystemRows(const MpvPlayer& player, QWidget* window) {
                 }
             }
             if (totalKb > 0.0) {
-                rows.Add(QStringLiteral("메모리"),
-                         Bytes(totalKb * 1024.0) + QStringLiteral(" (사용 가능 ") + Bytes(availKb * 1024.0) + QLatin1Char(')'));
+                rows.Add(Tr("info.memory"),
+                         Tr("info.memoryAvailable").arg(Bytes(totalKb * 1024.0), Bytes(availKb * 1024.0)));
             }
         }
     }
@@ -535,35 +535,35 @@ std::vector<InfoRow> BuildSystemRows(const MpvPlayer& player, QWidget* window) {
         mach_task_basic_info_data_t info{};
         mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
-            rows.Add(QStringLiteral("사용 중인 메모리"), Bytes(static_cast<double>(info.resident_size)));
+            rows.Add(Tr("info.memoryInUse"), Bytes(static_cast<double>(info.resident_size)));
         }
     }
-    rows.Group(QStringLiteral("현재 모니터"));
+    rows.Group(Tr("info.groupMonitor"));
     AddScreenFallbackRows(rows, window);
 
-    rows.Group(QStringLiteral("시스템"));
-    rows.Add(QStringLiteral("운영체제"), QSysInfo::prettyProductName());
+    rows.Group(Tr("info.groupSystem"));
+    rows.Add(Tr("info.os"), QSysInfo::prettyProductName());
     {
         char brand[256]{};
         size_t size = sizeof(brand);
         if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0) {
-            rows.Add(QStringLiteral("프로세서"), QString::fromUtf8(brand));
+            rows.Add(Tr("info.processor"), QString::fromUtf8(brand));
         }
     }
-    rows.Add(QStringLiteral("논리 프로세서"), QString::number(QThread::idealThreadCount()) + QStringLiteral("개"));
+    rows.Add(Tr("info.logicalProcessors"), Tr("info.count").arg(QThread::idealThreadCount()));
     {
         int64_t memSize = 0;
         size_t size = sizeof(memSize);
         if (sysctlbyname("hw.memsize", &memSize, &size, nullptr, 0) == 0 && memSize > 0) {
-            rows.Add(QStringLiteral("메모리"), Bytes(static_cast<double>(memSize)));
+            rows.Add(Tr("info.memory"), Bytes(static_cast<double>(memSize)));
         }
     }
 #else
-    rows.Group(QStringLiteral("현재 모니터"));
+    rows.Group(Tr("info.groupMonitor"));
     AddScreenFallbackRows(rows, window);
-    rows.Group(QStringLiteral("시스템"));
-    rows.Add(QStringLiteral("운영체제"), QSysInfo::prettyProductName());
-    rows.Add(QStringLiteral("논리 프로세서"), QString::number(QThread::idealThreadCount()) + QStringLiteral("개"));
+    rows.Group(Tr("info.groupSystem"));
+    rows.Add(Tr("info.os"), QSysInfo::prettyProductName());
+    rows.Add(Tr("info.logicalProcessors"), Tr("info.count").arg(QThread::idealThreadCount()));
 #endif
     return list;
 }

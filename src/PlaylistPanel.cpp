@@ -20,6 +20,8 @@
 #include <cmath>
 #include <utility>
 
+#include "I18n.h"
+
 namespace {
 
 constexpr int kPadding = 10;
@@ -165,9 +167,9 @@ PlaylistPanel::PlaylistPanel(Callbacks callbacks, QWidget* parent)
     setAcceptDrops(true);
     setAttribute(Qt::WA_InputMethodEnabled, false);
 
-    autoAdvanceButton_ = new ToggleButton(ToggleButton::Kind::AutoAdvance, QStringLiteral("다음 파일 자동 재생"), this);
-    repeatOneButton_ = new ToggleButton(ToggleButton::Kind::RepeatOne, QStringLiteral("한 개 반복"), this);
-    repeatAllButton_ = new ToggleButton(ToggleButton::Kind::RepeatAll, QStringLiteral("전체 목록 반복"), this);
+    autoAdvanceButton_ = new ToggleButton(ToggleButton::Kind::AutoAdvance, Tr("playlist.autoAdvance"), this);
+    repeatOneButton_ = new ToggleButton(ToggleButton::Kind::RepeatOne, Tr("playlist.repeatOne"), this);
+    repeatAllButton_ = new ToggleButton(ToggleButton::Kind::RepeatAll, Tr("playlist.repeatAll"), this);
 
     connect(autoAdvanceButton_, &QAbstractButton::clicked, this, [this] {
         if (callbacks_.onToggleAutoAdvance) {
@@ -202,7 +204,7 @@ PlaylistPanel::PlaylistPanel(Callbacks callbacks, QWidget* parent)
         }
     });
 
-    emptyLabel_ = new QLabel(QStringLiteral("재생 목록이 비어 있습니다.\n파일을 끌어다 놓으면 추가됩니다."), this);
+    emptyLabel_ = new QLabel(Tr("playlist.emptyDropHint"), this);
     emptyLabel_->setAlignment(Qt::AlignCenter);
     emptyLabel_->setWordWrap(true);
 
@@ -320,7 +322,7 @@ void PlaylistPanel::SetOptions(bool autoAdvance, RepeatMode repeat) {
 
 void PlaylistPanel::RefreshHeaderCount() {
     if (files_.isEmpty()) {
-        countLabel_->setText(QStringLiteral("0개"));
+        countLabel_->setText(Tr("playlist.noFiles"));
     } else {
         countLabel_->setText(QStringLiteral("%1 / %2").arg(currentIndex_ + 1).arg(files_.size()));
     }

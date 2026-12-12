@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "I18n.h"
 #include "PlaybackInfo.h"
 
 namespace {
@@ -24,22 +25,22 @@ class InfoDialog : public QDialog {
 public:
     InfoDialog(QWidget* owner, const MpvPlayer& player, const PlaybackState& state, KeyChord closeKey)
         : QDialog(owner), owner_(owner), player_(player), state_(state), closeKey_(closeKey) {
-        setWindowTitle(QStringLiteral("재생 정보"));
+        setWindowTitle(Tr("info.title"));
         setModal(true);
         setMinimumSize(540, 420);
 
         auto* mainLayout = new QVBoxLayout(this);
 
         tabBar_ = new QTabBar(this);
-        tabBar_->addTab(QStringLiteral("재생 정보"));
-        tabBar_->addTab(QStringLiteral("파일 정보"));
-        tabBar_->addTab(QStringLiteral("시스템 정보"));
+        tabBar_->addTab(Tr("info.tabPlayback"));
+        tabBar_->addTab(Tr("info.tabFile"));
+        tabBar_->addTab(Tr("info.tabSystem"));
         tabBar_->setExpanding(false);
         mainLayout->addWidget(tabBar_);
 
         list_ = new QTreeWidget(this);
         list_->setColumnCount(2);
-        list_->setHeaderLabels({QStringLiteral("항목"), QStringLiteral("값")});
+        list_->setHeaderLabels({Tr("info.columnItem"), Tr("info.columnValue")});
         list_->setRootIsDecorated(false);
         list_->setSelectionMode(QAbstractItemView::SingleSelection);
         list_->setUniformRowHeights(true);
@@ -50,7 +51,7 @@ public:
 
         auto* btnRow = new QHBoxLayout();
         btnRow->addStretch(1);
-        auto* closeBtn = new QPushButton(QStringLiteral("닫기"), this);
+        auto* closeBtn = new QPushButton(Tr("button.close"), this);
         closeBtn->setDefault(true);
         btnRow->addWidget(closeBtn);
         mainLayout->addLayout(btnRow);

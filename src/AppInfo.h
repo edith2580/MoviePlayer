@@ -21,7 +21,7 @@ struct LibraryInfo {
     const char* name;
     const char* version;
     const char* license;
-    const char* description;
+    const char* descriptionKey;  // Its description in the language files.
     const char* url;
 };
 
@@ -32,28 +32,28 @@ inline constexpr auto kUsedLibraries = std::to_array<LibraryInfo>({
         "Qt 6",
         QT_VERSION_STR,
         "LGPL-3.0 / GPL-3.0",
-        "크로스 플랫폼 UI, OpenGL 위젯 및 네트워크 프레임워크",
+        "about.library.qt",
         "https://www.qt.io",
     },
     {
         "libmpv (mpv)",
         "",
         "GPL-2.0+ / LGPL-2.1+",
-        "동영상/오디오 재생 엔진",
+        "about.library.mpv",
         "https://mpv.io",
     },
     {
         "FFmpeg",
         "",
         "GPL-3.0 / LGPL-2.1+",
-        "멀티미디어 코덱 및 포맷 처리 (libmpv 내장)",
+        "about.library.ffmpeg",
         "https://ffmpeg.org",
     },
     {
         "libass",
         "",
         "ISC",
-        "ASS/SSA 자막 렌더링 엔진 (libmpv 내장)",
+        "about.library.libass",
         "https://github.com/libass/libass",
     },
 });

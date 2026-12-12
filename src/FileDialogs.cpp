@@ -6,6 +6,8 @@
 
 #include <algorithm>
 
+#include "I18n.h"
+
 namespace {
 
 QString ExtensionWithDot(const QString& path) {
@@ -20,8 +22,8 @@ QStringList PickVideoFiles(QWidget* owner) {
     for (const char* ext : kVideoExtensions) {
         patterns.push_back(QStringLiteral("*") + QLatin1String(ext));
     }
-    const QString filter = QStringLiteral("동영상 파일 (%1);;모든 파일 (*)").arg(patterns.join(QLatin1Char(' ')));
-    return QFileDialog::getOpenFileNames(owner, QStringLiteral("재생할 동영상 선택 (여러 개 선택하면 재생 목록이 됩니다)"), QString(), filter);
+    const QString filter = Tr("dialog.videoFiles").arg(patterns.join(QLatin1Char(' '))) + QStringLiteral(";;") + Tr("dialog.allFiles");
+    return QFileDialog::getOpenFileNames(owner, Tr("dialog.openVideo"), QString(), filter);
 }
 
 QString PickSubtitleFile(QWidget* owner) {
@@ -29,8 +31,8 @@ QString PickSubtitleFile(QWidget* owner) {
     for (const char* ext : kSubtitleExtensions) {
         patterns.push_back(QStringLiteral("*") + QLatin1String(ext));
     }
-    const QString filter = QStringLiteral("자막 파일 (%1);;모든 파일 (*)").arg(patterns.join(QLatin1Char(' ')));
-    return QFileDialog::getOpenFileName(owner, QStringLiteral("자막 파일 선택"), QString(), filter);
+    const QString filter = Tr("dialog.subtitleFiles").arg(patterns.join(QLatin1Char(' '))) + QStringLiteral(";;") + Tr("dialog.allFiles");
+    return QFileDialog::getOpenFileName(owner, Tr("dialog.openSubtitle"), QString(), filter);
 }
 
 bool IsSubtitleFile(const QString& path) {

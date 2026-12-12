@@ -28,6 +28,7 @@
 #endif
 
 #include "AppLog.h"
+#include "I18n.h"
 #include "MainWindow.h"
 
 namespace {
@@ -237,7 +238,9 @@ int main(int argc, char* argv[]) {
     }
 
     try {
-        MainWindow window(LoadSettings());
+        const Settings settings = LoadSettings();
+        I18n::Initialize(settings.preferences.language);  // Before any window: text is read as it's made.
+        MainWindow window(settings);
         QObject::connect(&instanceServer, &QLocalServer::newConnection, &window, [&] {
             while (QLocalSocket* client = instanceServer.nextPendingConnection()) {
                 QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);

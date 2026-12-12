@@ -11,6 +11,7 @@
 namespace {
 
 constexpr const char* kPlayerSection = "Player";
+constexpr const char* kInterfaceSection = "Interface";
 constexpr const char* kWindowSection = "Window";
 constexpr const char* kVideoSection = "Video";
 constexpr const char* kSubtitleSection = "Subtitle";
@@ -106,6 +107,7 @@ Settings LoadSettings() {
     }
     preferences.hardwareDecoding = ReadInt(ini, kPlayerSection, "HardwareDecoding").value_or(1) != 0;
     preferences.saveLogs = ReadInt(ini, kPlayerSection, "SaveLogs").value_or(0) == 1;
+    preferences.language = ReadText(ini, kInterfaceSection, "Language").trimmed();
     preferences.subtitleStyle.font = ReadText(ini, kSubtitleSection, "Font");
     if (const auto fontSize = ReadInt(ini, kSubtitleSection, "FontSize");
         fontSize && *fontSize >= kMinSubtitleFontSize && *fontSize <= kMaxSubtitleFontSize) {
@@ -167,6 +169,10 @@ void SaveSettings(const Settings& settings) {
     ini.setValue(QStringLiteral("SeekSeconds"), settings.preferences.seekSeconds);
     ini.setValue(QStringLiteral("HardwareDecoding"), settings.preferences.hardwareDecoding ? 1 : 0);
     ini.setValue(QStringLiteral("SaveLogs"), settings.preferences.saveLogs ? 1 : 0);
+    ini.endGroup();
+
+    ini.beginGroup(QLatin1String(kInterfaceSection));
+    ini.setValue(QStringLiteral("Language"), settings.preferences.language);
     ini.endGroup();
 
     ini.beginGroup(QLatin1String(kWindowSection));

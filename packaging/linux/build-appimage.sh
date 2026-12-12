@@ -64,13 +64,15 @@ mkdir -p \
     "${APPDIR}/usr/bin" \
     "${APPDIR}/usr/share/applications" \
     "${APPDIR}/usr/share/icons/hicolor/256x256/apps" \
-    "${APPDIR}/usr/share/doc/movieplayer"
+    "${APPDIR}/usr/share/doc/movieplayer" \
+    "${APPDIR}/usr/share/movieplayer/languages"
 
 install -m 0755 "${BUILD_DIR}/MoviePlayer" "${APPDIR}/usr/bin/MoviePlayer"
 strip "${APPDIR}/usr/bin/MoviePlayer"
 install -m 0644 "${REPO_ROOT}/packaging/linux/movieplayer.desktop" "${APPDIR}/usr/share/applications/movieplayer.desktop"
 install -m 0644 "${REPO_ROOT}/LICENSE" "${APPDIR}/usr/share/doc/movieplayer/LICENSE"
 install -m 0644 "${REPO_ROOT}/res/THIRD_PARTY_NOTICES.txt" "${APPDIR}/usr/share/doc/movieplayer/THIRD_PARTY_NOTICES.txt"
+install -m 0644 "${REPO_ROOT}"/languages/*.json "${APPDIR}/usr/share/movieplayer/languages/"
 
 ICON_DST="${APPDIR}/usr/share/icons/hicolor/256x256/apps/movieplayer.png"
 python3 - "${REPO_ROOT}/res/app.ico" "${ICON_DST}" <<'PY'

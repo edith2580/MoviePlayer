@@ -2,56 +2,58 @@
 
 #include <QKeySequence>
 
+#include "I18n.h"
+
 namespace {
 
 constexpr int kModifierMask = kCtrlFlag | kShiftFlag | kAltFlag;
 constexpr int kKeyMask = ~static_cast<int>(Qt::KeyboardModifierMask);
 
 constexpr std::array<ShortcutInfo, kShortcutCount> kShortcuts{{
-    {"TogglePause", "재생/일시정지", Qt::Key_Space, false},
-    {"SeekBackward", "뒤로 이동", Qt::Key_Left, true},
-    {"SeekForward", "앞으로 이동", Qt::Key_Right, true},
-    {"VolumeUp", "볼륨 높이기", Qt::Key_Up, true},
-    {"VolumeDown", "볼륨 낮추기", Qt::Key_Down, true},
-    {"ToggleFullscreen", "전체화면 전환", Qt::Key_Return, false},
-    {"ExitFullscreen", "전체화면 해제", Qt::Key_Escape, false},
-    {"CycleSubtitle", "자막 트랙 전환", Qt::Key_S, false},
-    {"CycleAudio", "오디오 트랙 전환", Qt::Key_A, false},
-    {"SubtitleDelayEarlier", "자막 싱크 빠르게", Qt::Key_Comma, true},
-    {"SubtitleDelayLater", "자막 싱크 느리게", Qt::Key_Period, true},
-    {"SubtitleDelayReset", "자막 싱크 초기화", Qt::Key_Slash, false},
-    {"SpeedUp", "배속 빠르게", Qt::Key_C, true},
-    {"SpeedDown", "배속 느리게", Qt::Key_X, true},
-    {"SpeedReset", "배속 원래대로", Qt::Key_Z, false},
-    {"LoopStart", "구간 반복 시작 지정", Qt::Key_J, false},
-    {"LoopEnd", "구간 반복 끝 지정", Qt::Key_K, false},
-    {"LoopClear", "구간 반복 해제", Qt::Key_L, false},
-    {"FrameForward", "다음 프레임", Qt::Key_F, true},
-    {"FrameBackward", "이전 프레임", Qt::Key_D, true},
-    {"BrightnessDown", "밝기 낮추기", Qt::Key_Q, true},
-    {"BrightnessUp", "밝기 높이기", Qt::Key_W, true},
-    {"ContrastDown", "대비 낮추기", Qt::Key_E, true},
-    {"ContrastUp", "대비 높이기", Qt::Key_R, true},
-    {"SaturationDown", "채도 낮추기", Qt::Key_T, true},
-    {"SaturationUp", "채도 높이기", Qt::Key_Y, true},
-    {"HueDown", "색조 낮추기", Qt::Key_U, true},
-    {"HueUp", "색조 높이기", Qt::Key_I, true},
-    {"GammaDown", "감마 낮추기", Qt::Key_O, true},
-    {"GammaUp", "감마 높이기", Qt::Key_P, true},
-    {"VideoReset", "영상 조정 초기화", Qt::Key_Backspace, false},
-    {"AudioDelayEarlier", "음성 싱크 빠르게", Qt::Key_BracketLeft, true},
-    {"AudioDelayLater", "음성 싱크 느리게", Qt::Key_BracketRight, true},
-    {"AudioDelayReset", "음성 싱크 초기화", Qt::Key_Backslash, false},
-    {"ChapterList", "챕터 목록", Qt::Key_H, false},
-    {"ShowInfo", "재생 정보", Qt::Key_F1, false},
-    {"OpenSettings", "설정 열기", Qt::Key_F5, false},
-    {"WindowSize50", "화면 크기 50%", Qt::Key_1, false},
-    {"WindowSize100", "화면 크기 100%", Qt::Key_2, false},
-    {"WindowSize150", "화면 크기 150%", Qt::Key_3, false},
-    {"WindowSize200", "화면 크기 200%", Qt::Key_4, false},
-    {"PlaylistShow", "재생 목록", Qt::Key_F6, false},
-    {"PlaylistNext", "다음 파일", Qt::Key_PageDown, false},
-    {"PlaylistPrevious", "이전 파일", Qt::Key_PageUp, false},
+    {"TogglePause", Qt::Key_Space, false},
+    {"SeekBackward", Qt::Key_Left, true},
+    {"SeekForward", Qt::Key_Right, true},
+    {"VolumeUp", Qt::Key_Up, true},
+    {"VolumeDown", Qt::Key_Down, true},
+    {"ToggleFullscreen", Qt::Key_Return, false},
+    {"ExitFullscreen", Qt::Key_Escape, false},
+    {"CycleSubtitle", Qt::Key_S, false},
+    {"CycleAudio", Qt::Key_A, false},
+    {"SubtitleDelayEarlier", Qt::Key_Comma, true},
+    {"SubtitleDelayLater", Qt::Key_Period, true},
+    {"SubtitleDelayReset", Qt::Key_Slash, false},
+    {"SpeedUp", Qt::Key_C, true},
+    {"SpeedDown", Qt::Key_X, true},
+    {"SpeedReset", Qt::Key_Z, false},
+    {"LoopStart", Qt::Key_J, false},
+    {"LoopEnd", Qt::Key_K, false},
+    {"LoopClear", Qt::Key_L, false},
+    {"FrameForward", Qt::Key_F, true},
+    {"FrameBackward", Qt::Key_D, true},
+    {"BrightnessDown", Qt::Key_Q, true},
+    {"BrightnessUp", Qt::Key_W, true},
+    {"ContrastDown", Qt::Key_E, true},
+    {"ContrastUp", Qt::Key_R, true},
+    {"SaturationDown", Qt::Key_T, true},
+    {"SaturationUp", Qt::Key_Y, true},
+    {"HueDown", Qt::Key_U, true},
+    {"HueUp", Qt::Key_I, true},
+    {"GammaDown", Qt::Key_O, true},
+    {"GammaUp", Qt::Key_P, true},
+    {"VideoReset", Qt::Key_Backspace, false},
+    {"AudioDelayEarlier", Qt::Key_BracketLeft, true},
+    {"AudioDelayLater", Qt::Key_BracketRight, true},
+    {"AudioDelayReset", Qt::Key_Backslash, false},
+    {"ChapterList", Qt::Key_H, false},
+    {"ShowInfo", Qt::Key_F1, false},
+    {"OpenSettings", Qt::Key_F5, false},
+    {"WindowSize50", Qt::Key_1, false},
+    {"WindowSize100", Qt::Key_2, false},
+    {"WindowSize150", Qt::Key_3, false},
+    {"WindowSize200", Qt::Key_4, false},
+    {"PlaylistShow", Qt::Key_F6, false},
+    {"PlaylistNext", Qt::Key_PageDown, false},
+    {"PlaylistPrevious", Qt::Key_PageUp, false},
 }};
 
 int UnshiftKey(int key) {
@@ -141,8 +143,8 @@ QString KeyName(int key) {
     case Qt::Key_PageUp: return QStringLiteral("PageUp");
     case Qt::Key_PageDown: return QStringLiteral("PageDown");
     case Qt::Key_Pause: return QStringLiteral("Pause");
-    case Qt::Key_Hangul: return QStringLiteral("한/영");
-    case Qt::Key_Hangul_Hanja: return QStringLiteral("한자");
+    case Qt::Key_Hangul: return Tr("key.hangul");
+    case Qt::Key_Hangul_Hanja: return Tr("key.hanja");
     default: break;
     }
     if (key >= Qt::Key_F1 && key <= Qt::Key_F24) {
@@ -155,7 +157,7 @@ QString KeyName(int key) {
     if (!seq.isEmpty()) {
         return seq;
     }
-    return QStringLiteral("키 ") + QString::number(key);
+    return Tr("key.number").arg(key);
 }
 
 }  // namespace
@@ -166,6 +168,10 @@ const std::array<ShortcutInfo, kShortcutCount>& AllShortcuts() {
 
 const ShortcutInfo& GetShortcutInfo(ShortcutAction action) {
     return kShortcuts[static_cast<size_t>(action)];
+}
+
+QString ShortcutLabel(ShortcutAction action) {
+    return I18n::Text(QStringLiteral("shortcut.") + QLatin1String(GetShortcutInfo(action).settingsName));
 }
 
 ShortcutTable DefaultShortcuts() {
