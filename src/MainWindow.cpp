@@ -106,6 +106,21 @@ qint64 NowMs() {
     return QDateTime::currentMSecsSinceEpoch();
 }
 
+// The subtitle language order, as in mpv's slang: Korean, English, Japanese, then the rest.
+int SubtitleLanguageRank(const QString& language) {
+    static const QStringList kOrder[] = {
+        {QStringLiteral("ko"), QStringLiteral("kor")},
+        {QStringLiteral("en"), QStringLiteral("eng")},
+        {QStringLiteral("ja"), QStringLiteral("jpn")},
+    };
+    for (int i = 0; i < static_cast<int>(std::size(kOrder)); ++i) {
+        if (kOrder[i].contains(language, Qt::CaseInsensitive)) {
+            return i;
+        }
+    }
+    return static_cast<int>(std::size(kOrder));
+}
+
 bool IsNetworkPath(const QString& path) {
     if (path.isEmpty()) {
         return false;
@@ -796,6 +811,33 @@ void MainWindow::ApplyDefaultWindowSize() {
                 w, h);
 }
 
+void MainWindow::PreferExternalSubtitle() {
+    // mpv favors subtitle files over tracks inside the video, but a file in no listed language
+    // can still lose to one of those tracks. A file named after the video always comes first.
+    const MediaTrack* selected = nullptr;
+    const MediaTrack* best = nullptr;
+    int bestRank = 0;
+    for (const MediaTrack& track : playback_.tracks) {
+        if (track.type != TrackType::Subtitle) {
+            continue;
+        }
+        if (track.selected) {
+            selected = &track;
+        }
+        if (track.externalFileName.isEmpty()) {
+            continue;
+        }
+        const int rank = SubtitleLanguageRank(track.language);
+        if (!best || rank < bestRank) {
+            best = &track;
+            bestRank = rank;
+        }
+    }
+    if (best && (!selected || selected->externalFileName.isEmpty())) {
+        player_->SelectSubtitle(best->id);
+    }
+}
+
 void MainWindow::HandleVideoReady(int width, int height) {
     ClearOpenRetry();
     if (!pendingSubtitleName_.isEmpty()) {
@@ -807,6 +849,8 @@ void MainWindow::HandleVideoReady(int width, int height) {
             }
         }
         pendingSubtitleName_.clear();
+    } else {
+        PreferExternalSubtitle();
     }
     videoWidth_ = width;
     videoHeight_ = height;

@@ -130,6 +130,8 @@ private:
     void ClearOpenRetry();
     void HandleVideoReady(int width, int height);
     void HandlePlaybackError(const QString& reason, bool mayBeTransient);
+    // Shows a subtitle file over the video's own subtitle tracks, if there is one.
+    void PreferExternalSubtitle();
     // Sizes the window to show the video at this scale, as far as the monitor allows.
     void FitWindowToVideo(double requestedScale, bool center);
     void SetWindowSizePercent(int percent);

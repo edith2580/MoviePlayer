@@ -21,6 +21,7 @@
 namespace {
 
 constexpr uint64_t kAddSubtitleReply = 1;
+constexpr const char* kSubtitleLanguages = "ko,kor,en,eng,ja,jpn";
 constexpr double kMinSpeed = 0.25;
 constexpr double kMaxSpeed = 4.0;
 constexpr int kMaxAdjustment = 100;
@@ -186,9 +187,15 @@ MpvPlayer::MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
 #endif
         // Hold the last frame at the end, so seeking past the end doesn't close the file.
         Check(mpv_set_property_string(mpv_, "keep-open", "yes"), "set keep-open");
-        // Also pick up subtitles named like "movie.ko.srt", and prefer Korean tracks inside files.
+        // Also pick up subtitles named like "movie.ko.srt". mpv favors these files over tracks
+        // inside the video; among those tracks, take Korean, then English, then Japanese.
         Check(mpv_set_property_string(mpv_, "sub-auto", "fuzzy"), "set sub-auto");
-        Check(mpv_set_property_string(mpv_, "slang", "ko,kor"), "set slang");
+        Check(mpv_set_property_string(mpv_, "slang", kSubtitleLanguages), "set slang");
+        // For audio inside the video, Japanese first, then English.
+        Check(mpv_set_property_string(mpv_, "alang", "ja,jpn,en,eng"), "set alang");
+        // Show the subtitles even when they are in the audio's language, as with English on both.
+        // Not checked: some older libmpv versions lack this option.
+        mpv_set_property_string(mpv_, "subs-with-matching-audio", "yes");
         // mpv's detection misreads CP949, the usual encoding of older Korean subtitles.
         // Unicode files are still recognized with this setting.
         Check(mpv_set_property_string(mpv_, "sub-codepage", EncodingOption(state_.subtitleEncoding)), "set sub-codepage");
