@@ -129,7 +129,7 @@ private:
     void ArmOpenRetry(const QString& path, const QString& preferredSubtitle = {});
     void ClearOpenRetry();
     void HandleVideoReady(int width, int height);
-    void HandlePlaybackError(const QString& reason, bool unrecognizedFormat);
+    void HandlePlaybackError(const QString& reason, bool mayBeTransient);
     // Sizes the window to show the video at this scale, as far as the monitor allows.
     void FitWindowToVideo(double requestedScale, bool center);
     void SetWindowSizePercent(int percent);

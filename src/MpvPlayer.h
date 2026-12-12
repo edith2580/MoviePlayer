@@ -119,8 +119,9 @@ public:
     // decoder/audio/network thread never freezes app exit.
     void DestroyWithTimeout(int timeoutMs);
 
-    // Subtitle files are offered in the given order, and mpv favors the first.
-    void Open(const QString& path, const QStringList& subtitleFiles);
+    // Subtitle files are offered in the given order, and mpv favors the first. A slow source,
+    // such as a network or WebDAV drive, reads ahead and starts once a few seconds are buffered.
+    void Open(const QString& path, const QStringList& subtitleFiles, bool slowSource = false);
     void TogglePause();
     void SeekBy(int seconds);
     // An exact seek lands on the requested time. Otherwise it lands on a nearby
@@ -171,7 +172,9 @@ public:
     std::optional<double> PropertyNumber(const char* name) const;
 
 signals:
-    void playbackError(const QString& message, bool unrecognizedFormat);
+    // mayBeTransient: the file couldn't be opened, recognized or read yet, which on a slow
+    // network drive can pass once its data arrives.
+    void playbackError(const QString& message, bool mayBeTransient);
     void subtitleLoadFailed();
     void stateChanged(const PlaybackState& state);
     // A newly opened video is ready to show, at this size in pixels. Not called for audio.

@@ -46,8 +46,12 @@
 #include <shlwapi.h>
 #elif defined(Q_OS_MACOS)
 #include <IOKit/pwr_mgt/IOPMLib.h>
+#include <sys/mount.h>
+#include <cstring>
 #elif defined(Q_OS_LINUX)
 #include <QProcess>
+#include <sys/vfs.h>
+#include <cstdint>
 #endif
 
 namespace {
@@ -66,7 +70,8 @@ constexpr int kMinVideoWidth = 320;
 constexpr int kMinVideoHeight = 200;
 constexpr int kIdleDelayMs = 2000;
 constexpr int kExplorerBatchMs = 1500;
-constexpr int kOpenRetryDelaysMs[] = {500, 1000, 1500, 2000, 3000};
+// About 30 s in all: a slow WebDAV drive may take that long to hand over the first data.
+constexpr int kOpenRetryDelaysMs[] = {500, 1000, 2000, 3000, 4000, 5000, 6000, 8000};
 constexpr qint64 kSeekPreviewExpiryDurationMs = 3000;
 constexpr double kSeekPreviewToleranceSeconds = 2.0;
 
@@ -118,6 +123,18 @@ bool IsNetworkPath(const QString& path) {
         if (GetDriveTypeW(root) == DRIVE_REMOTE) {
             return true;
         }
+        // Drives that WebDAV and cloud clients (RaiDrive, rclone, NetDrive...) mount can report
+        // as local disks, but under a file system of their own rather than a real disk's.
+        wchar_t fileSystem[MAX_PATH + 1] = {};
+        if (GetVolumeInformationW(root, nullptr, 0, nullptr, nullptr, nullptr, fileSystem, MAX_PATH + 1)) {
+            static constexpr const wchar_t* kLocalFileSystems[] = {L"NTFS", L"ReFS", L"FAT", L"FAT32",
+                                                                   L"exFAT", L"CDFS", L"UDF"};
+            const bool local = std::any_of(std::begin(kLocalFileSystems), std::end(kLocalFileSystems),
+                                           [&](const wchar_t* name) { return _wcsicmp(fileSystem, name) == 0; });
+            if (!local) {
+                return true;
+            }
+        }
     }
     if (PathIsNetworkPathW(wide.c_str()) != FALSE) {
         return true;
@@ -129,6 +146,30 @@ bool IsNetworkPath(const QString& path) {
         path.startsWith(QStringLiteral("/net/")) ||
         path.contains(QStringLiteral("/gvfs/"))) {
         return true;
+    }
+    // A WebDAV or other network mount can be anywhere, such as under the home folder.
+    const QByteArray nativePath = QFile::encodeName(path);
+    struct statfs fs {};
+    if (statfs(nativePath.constData(), &fs) == 0) {
+#if defined(Q_OS_MACOS)
+        if ((fs.f_flags & MNT_LOCAL) == 0 || std::strstr(fs.f_fstypename, "fuse") != nullptr) {
+            return true;
+        }
+#elif defined(Q_OS_LINUX)
+        switch (static_cast<uint32_t>(fs.f_type)) {
+        case 0x6969:      // NFS
+        case 0x517B:      // SMB
+        case 0xFF534D42:  // CIFS
+        case 0xFE534D42:  // SMB2
+        case 0x65735546:  // FUSE: davfs2, gvfs, rclone, sshfs...
+        case 0x73757245:  // Coda, which davfs2 can use instead of FUSE
+        case 0x01021997:  // 9P
+        case 0x00C36400:  // Ceph
+            return true;
+        default:
+            break;
+        }
+#endif
     }
 #endif
     return false;
@@ -256,8 +297,11 @@ void MainWindow::ClearOpenRetry() {
     openRetryCount_ = 0;
 }
 
-void MainWindow::HandlePlaybackError(const QString& reason, bool unrecognizedFormat) {
-    if (unrecognizedFormat && !openRetryPath_.isEmpty() && openRetryCount_ < std::size(kOpenRetryDelaysMs)) {
+void MainWindow::HandlePlaybackError(const QString& reason, bool mayBeTransient) {
+    // A file that is gone won't turn up by waiting: report it at once.
+    const bool missing = !openRetryPath_.isEmpty() && !openRetryPath_.contains(QStringLiteral("://")) &&
+                         !QFileInfo::exists(openRetryPath_);
+    if (mayBeTransient && !missing && !openRetryPath_.isEmpty() && openRetryCount_ < std::size(kOpenRetryDelaysMs)) {
         const int delay = kOpenRetryDelaysMs[openRetryCount_++];
         if (openRetryCount_ >= 2 && player_) {
             player_->ShowMessage(QStringLiteral("파일을 읽는 중..."));
@@ -708,7 +752,7 @@ void MainWindow::OpenVideo(const QString& path, const QString& preferredSubtitle
             subtitles.push_back(file);
         }
     }
-    player_->Open(path, subtitles);
+    player_->Open(path, subtitles, IsNetworkPath(path));
 }
 
 void MainWindow::AddSubtitle(const QString& path) {

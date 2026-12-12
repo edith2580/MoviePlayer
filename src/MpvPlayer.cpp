@@ -277,7 +277,7 @@ void MpvPlayer::DestroyWithTimeout(int timeoutMs) {
     future.wait_for(std::chrono::milliseconds(timeoutMs));
 }
 
-void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles) {
+void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool slowSource) {
     std::vector<std::string> utf8Files;
     utf8Files.reserve(static_cast<size_t>(subtitleFiles.size()));
     for (const QString& file : subtitleFiles) {
@@ -303,6 +303,12 @@ void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles) {
     ClearLoop();
     SetRotation(0);
     SetAspect(AspectMode::Original);
+    // Over a slow network drive (WebDAV above all) playback could start before the data
+    // arrives and stall or fail. There, read ahead and wait for a few buffered seconds first.
+    // These apply to the load below, since requests run in order.
+    Command({"set", "cache", slowSource ? "yes" : "auto"});
+    Command({"set", "cache-pause-initial", slowSource ? "yes" : "no"});
+    Command({"set", "cache-pause-wait", slowSource ? "3" : "1"});
     Command({"loadfile", utf8Path.c_str()});
     // Reaching the end of the previous file leaves mpv paused, and so does the user.
     Command({"set", "pause", "no"});
@@ -637,8 +643,10 @@ void MpvPlayer::ProcessEvents() {
         } else if (event->event_id == MPV_EVENT_END_FILE) {
             const auto* endFile = static_cast<const mpv_event_end_file*>(event->data);
             if (endFile->reason == MPV_END_FILE_REASON_ERROR) {
-                emit playbackError(FromUtf8(mpv_error_string(endFile->error)),
-                                   endFile->error == MPV_ERROR_UNKNOWN_FORMAT);
+                const bool mayBeTransient = endFile->error == MPV_ERROR_UNKNOWN_FORMAT ||
+                                            endFile->error == MPV_ERROR_LOADING_FAILED ||
+                                            endFile->error == MPV_ERROR_NOTHING_TO_PLAY;
+                emit playbackError(FromUtf8(mpv_error_string(endFile->error)), mayBeTransient);
             }
         }
     }
