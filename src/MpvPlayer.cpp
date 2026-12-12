@@ -238,6 +238,8 @@ MpvPlayer::MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
         Check(mpv_observe_property(mpv_, 0, "volume", MPV_FORMAT_DOUBLE), "observe volume");
         Check(mpv_observe_property(mpv_, 0, "pause", MPV_FORMAT_FLAG), "observe pause");
         Check(mpv_observe_property(mpv_, 0, "eof-reached", MPV_FORMAT_FLAG), "observe eof-reached");
+        Check(mpv_observe_property(mpv_, 0, "paused-for-cache", MPV_FORMAT_FLAG), "observe paused-for-cache");
+        Check(mpv_observe_property(mpv_, 0, "demuxer-cache-time", MPV_FORMAT_DOUBLE), "observe demuxer-cache-time");
         Check(mpv_observe_property(mpv_, 0, "track-list", MPV_FORMAT_NODE), "observe track-list");
         Check(mpv_observe_property(mpv_, 0, "chapter-list", MPV_FORMAT_NODE), "observe chapter-list");
         Check(mpv_observe_property(mpv_, 0, "chapter", MPV_FORMAT_INT64), "observe chapter");
@@ -296,7 +298,8 @@ void MpvPlayer::DestroyWithTimeout(int timeoutMs) {
     future.wait_for(std::chrono::milliseconds(timeoutMs));
 }
 
-void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool slowSource) {
+void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool slowSource,
+                     std::optional<double> resumeAt) {
     std::vector<std::string> utf8Files;
     utf8Files.reserve(static_cast<size_t>(subtitleFiles.size()));
     for (const QString& file : subtitleFiles) {
@@ -316,12 +319,18 @@ void MpvPlayer::Open(const QString& path, const QStringList& subtitleFiles, bool
 
     videoSizePending_ = true;
     const std::string utf8Path = ToUtf8(path);
-    // These belong to the file they were made for. Speed and picture settings carry over.
-    Command({"set", "sub-delay", "0"});
-    ResetAudioDelay();
-    ClearLoop();
-    SetRotation(0);
-    SetAspect(AspectMode::Original);
+    if (!resumeAt) {
+        // These belong to the file they were made for. Speed and picture settings carry over.
+        // Reopening the same file keeps them all.
+        Command({"set", "sub-delay", "0"});
+        ResetAudioDelay();
+        ClearLoop();
+        SetRotation(0);
+        SetAspect(AspectMode::Original);
+    }
+    // "start" is an option, so it stays for later files unless reset on every load.
+    const std::string start = resumeAt ? std::to_string(std::max(0.0, *resumeAt)) : std::string("none");
+    Command({"set", "start", start.c_str()});
     // Over a slow network drive (WebDAV above all) playback could start before the data
     // arrives and stall or fail. There, read ahead and wait for a few buffered seconds first.
     // These apply to the load below, since requests run in order.
@@ -602,6 +611,10 @@ void MpvPlayer::UpdateState(const mpv_event_property& property) {
         state_.paused = FlagValue(property);
     } else if (std::strcmp(name, "eof-reached") == 0) {
         state_.atEnd = FlagValue(property);
+    } else if (std::strcmp(name, "paused-for-cache") == 0) {
+        state_.pausedForCache = FlagValue(property);
+    } else if (std::strcmp(name, "demuxer-cache-time") == 0) {
+        state_.cacheEnd = DoubleValue(property);
     } else if (std::strcmp(name, "sub-delay") == 0) {
         state_.subtitleDelay = DoubleValue(property).value_or(0.0);
     } else if (std::strcmp(name, "ab-loop-a") == 0) {

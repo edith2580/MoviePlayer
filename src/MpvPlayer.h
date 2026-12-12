@@ -77,6 +77,9 @@ struct PlaybackState {
     double volume = 100.0;
     bool paused = false;
     bool atEnd = false;
+    // Waiting for data: the read-ahead cache ran out, as when a network drive stops answering.
+    bool pausedForCache = false;
+    std::optional<double> cacheEnd;  // The last moment of the video read ahead so far, in seconds.
     std::vector<MediaTrack> tracks;
     std::vector<Chapter> chapters;
     std::optional<int64_t> chapter;  // Index of the current one. Negative before the first.
@@ -121,7 +124,10 @@ public:
 
     // Subtitle files are offered in the given order, and mpv favors the first. A slow source,
     // such as a network or WebDAV drive, reads ahead and starts once a few seconds are buffered.
-    void Open(const QString& path, const QStringList& subtitleFiles, bool slowSource = false);
+    // resumeAt reopens the same file at that moment, keeping its subtitle delay, loop and
+    // other per-file settings instead of resetting them.
+    void Open(const QString& path, const QStringList& subtitleFiles, bool slowSource = false,
+              std::optional<double> resumeAt = std::nullopt);
     void TogglePause();
     void SeekBy(int seconds);
     // An exact seek lands on the requested time. Otherwise it lands on a nearby

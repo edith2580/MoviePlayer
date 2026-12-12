@@ -73,6 +73,11 @@ constexpr int kIdleDelayMs = 2000;
 constexpr int kExplorerBatchMs = 1500;
 // About 30 s in all: a slow WebDAV drive may take that long to hand over the first data.
 constexpr int kOpenRetryDelaysMs[] = {500, 1000, 2000, 3000, 4000, 5000, 6000, 8000};
+// A network file waiting for data this long, with nothing more read ahead, is reopened. A slow
+// but working drive keeps adding to the read-ahead, which restarts the wait.
+constexpr int kStallReopenMs = 10000;
+constexpr int kMaxStallReopens = 3;              // In a row, before giving up.
+constexpr double kStallRecoveredSeconds = 5.0;   // Played this far past the reopen point: it worked.
 constexpr int kPlaylistEdgeZonePx = 3;         // How close to the screen's right edge opens the playlist.
 constexpr int kPlaylistEdgeHideMarginPx = 24;  // How far left of the playlist the pointer must go to close it.
 constexpr qint64 kSeekPreviewExpiryDurationMs = 3000;
@@ -246,9 +251,13 @@ MainWindow::MainWindow(const Settings& settings, QWidget* parent)
     openRetryTimer_->setSingleShot(true);
     connect(openRetryTimer_, &QTimer::timeout, this, [this] {
         if (!openRetryPath_.isEmpty()) {
-            OpenVideo(openRetryPath_, openRetrySubtitle_);
+            OpenVideo(openRetryPath_, openRetrySubtitle_, openRetryResumeAt_);
         }
     });
+
+    stallTimer_ = new QTimer(this);
+    stallTimer_->setSingleShot(true);
+    connect(stallTimer_, &QTimer::timeout, this, &MainWindow::ReopenAfterStall);
 
     seriesTimer_ = new QTimer(this);
     seriesTimer_->setSingleShot(true);
@@ -299,13 +308,14 @@ void MainWindow::ActivateAndRaise() {
     activateWindow();
 }
 
-void MainWindow::ArmOpenRetry(const QString& path, const QString& preferredSubtitle) {
+void MainWindow::ArmOpenRetry(const QString& path, const QString& preferredSubtitle, std::optional<double> resumeAt) {
     ClearOpenRetry();
     if (!IsNetworkPath(path)) {
         return;
     }
     openRetryPath_ = path;
     openRetrySubtitle_ = preferredSubtitle;
+    openRetryResumeAt_ = resumeAt;
     openRetryCount_ = 0;
 }
 
@@ -315,6 +325,7 @@ void MainWindow::ClearOpenRetry() {
     }
     openRetryPath_.clear();
     openRetrySubtitle_.clear();
+    openRetryResumeAt_.reset();
     openRetryCount_ = 0;
 }
 
@@ -783,20 +794,30 @@ void MainWindow::OpenFromExplorer(const QString& path) {
     }
 }
 
-void MainWindow::OpenVideo(const QString& path, const QString& preferredSubtitle) {
+void MainWindow::OpenVideo(const QString& path, const QString& preferredSubtitle, std::optional<double> resumeAt) {
+    const bool reopening = resumeAt.has_value();
     videoWidth_ = 0;
     videoHeight_ = 0;
     currentVideoPath_ = path;
+    currentPreferredSubtitle_ = preferredSubtitle;
     pendingSubtitleName_.clear();
+    playbackStarted_ = false;
+    stallTimer_->stop();
+    if (!reopening) {
+        addedSubtitles_.clear();
+        pendingTrackRestore_.reset();
+        stallReopenCount_ = 0;
+    }
     ClearDirectory(subtitleTempDirectory_);
 
+    const auto prepare = [this](const QString& file) {
+        return IsSmiFile(file) ? PrepareSmiFile(file, subtitleTempDirectory_) : QStringList{file};
+    };
     QStringList subtitles;
     if (!preferredSubtitle.isEmpty()) {
-        const QStringList prepared = IsSmiFile(preferredSubtitle)
-                                         ? PrepareSmiFile(preferredSubtitle, subtitleTempDirectory_)
-                                         : QStringList{preferredSubtitle};
-        subtitles.append(prepared);
-        if (!subtitles.isEmpty()) {
+        subtitles.append(prepare(preferredSubtitle));
+        // A reopen selects the tracks that were showing instead.
+        if (!subtitles.isEmpty() && !reopening) {
             pendingSubtitleName_ = QFileInfo(subtitles.front()).fileName();
         }
     }
@@ -805,15 +826,85 @@ void MainWindow::OpenVideo(const QString& path, const QString& preferredSubtitle
             subtitles.push_back(file);
         }
     }
+    // Last, as when they were added, so every track keeps its number for the restore.
+    if (reopening) {
+        for (const QString& added : addedSubtitles_) {
+            for (const QString& file : prepare(added)) {
+                if (!subtitles.contains(file)) {
+                    subtitles.push_back(file);
+                }
+            }
+        }
+    }
     const bool slowSource = IsNetworkPath(path);
+    currentVideoIsNetwork_ = slowSource;
     AppLog::Write(QStringLiteral("app"), QStringLiteral("info"),
-                  QStringLiteral("Open %1%2, hardware decoding %3")
+                  QStringLiteral("Open %1%2, hardware decoding %3%4")
                       .arg(path, slowSource ? QStringLiteral(" (network)") : QString(),
-                           preferences_.hardwareDecoding ? QStringLiteral("on") : QStringLiteral("off")));
-    player_->Open(path, subtitles, slowSource);
+                           preferences_.hardwareDecoding ? QStringLiteral("on") : QStringLiteral("off"),
+                           reopening ? QStringLiteral(", resuming at %1 s").arg(*resumeAt, 0, 'f', 3) : QString()));
+    player_->Open(path, subtitles, slowSource, resumeAt);
+}
+
+void MainWindow::CheckPlaybackStall() {
+    const bool waiting = currentVideoIsNetwork_ && playbackStarted_ && !currentVideoPath_.isEmpty() &&
+                         playback_.pausedForCache && !playback_.paused;
+    if (!waiting) {
+        stallTimer_->stop();
+        if (stallReopenCount_ > 0 && !playback_.pausedForCache && playback_.position &&
+            *playback_.position > stallResumeAt_ + kStallRecoveredSeconds) {
+            stallReopenCount_ = 0;  // The last reopen got it going.
+        }
+        return;
+    }
+    // Anything more read ahead means the drive still answers, if slowly: wait afresh.
+    if (!stallTimer_->isActive() || playback_.cacheEnd != stallCacheEnd_) {
+        stallCacheEnd_ = playback_.cacheEnd;
+        stallTimer_->start(kStallReopenMs);
+    }
+}
+
+void MainWindow::ReopenAfterStall() {
+    if (currentVideoPath_.isEmpty() || !playback_.pausedForCache || playback_.paused) {
+        return;
+    }
+    const double at = playback_.position.value_or(0.0);
+    const QString cacheEnd = playback_.cacheEnd ? QString::number(*playback_.cacheEnd, 'f', 3) : QStringLiteral("none");
+    if (stallReopenCount_ >= kMaxStallReopens) {
+        AppLog::Write(QStringLiteral("app"), QStringLiteral("error"),
+                      QStringLiteral("Still no data from the network drive at %1 s (read ahead to %2) after %3 reopens; giving up")
+                          .arg(at, 0, 'f', 3).arg(cacheEnd).arg(stallReopenCount_));
+        player_->ShowMessage(QStringLiteral("네트워크 드라이브에서 데이터를 받지 못하고 있습니다"));
+        return;
+    }
+    ++stallReopenCount_;
+    stallResumeAt_ = at;
+    AppLog::Write(QStringLiteral("app"), QStringLiteral("warn"),
+                  QStringLiteral("No data from the network drive for %1 s at %2 s (read ahead to %3); reopening, attempt %4 of %5")
+                      .arg(kStallReopenMs / 1000).arg(at, 0, 'f', 3).arg(cacheEnd).arg(stallReopenCount_).arg(kMaxStallReopens));
+
+    TrackRestore restore;
+    for (const MediaTrack& track : playback_.tracks) {
+        if (!track.selected) {
+            continue;
+        }
+        if (track.type == TrackType::Audio) {
+            restore.audio = track.id;
+        } else if (track.type == TrackType::Subtitle) {
+            restore.subtitle = track.id;
+        }
+    }
+    pendingTrackRestore_ = restore;
+    keepWindowSize_ = true;
+    ArmOpenRetry(currentVideoPath_, currentPreferredSubtitle_, at);
+    OpenVideo(currentVideoPath_, currentPreferredSubtitle_, at);
+    player_->ShowMessage(QStringLiteral("네트워크 응답이 없어 다시 여는 중..."));
 }
 
 void MainWindow::AddSubtitle(const QString& path) {
+    if (!addedSubtitles_.contains(path)) {
+        addedSubtitles_.push_back(path);
+    }
     QStringList files{path};
     if (IsSmiFile(path)) {
         files = PrepareSmiFile(path, subtitleTempDirectory_);
@@ -883,7 +974,23 @@ void MainWindow::PreferExternalSubtitle() {
 
 void MainWindow::HandleVideoReady(int width, int height) {
     ClearOpenRetry();
-    if (!pendingSubtitleName_.isEmpty()) {
+    playbackStarted_ = true;
+    if (pendingTrackRestore_) {
+        // A reopen after a stall: the same file, so the same track numbers.
+        const TrackRestore restore = *std::exchange(pendingTrackRestore_, std::nullopt);
+        const auto exists = [this](TrackType type, int64_t id) {
+            return std::any_of(playback_.tracks.begin(), playback_.tracks.end(),
+                               [&](const MediaTrack& t) { return t.type == type && t.id == id; });
+        };
+        if (restore.audio && exists(TrackType::Audio, *restore.audio)) {
+            player_->SelectAudio(*restore.audio);
+        }
+        if (!restore.subtitle) {
+            player_->SelectSubtitle(std::nullopt);
+        } else if (exists(TrackType::Subtitle, *restore.subtitle)) {
+            player_->SelectSubtitle(*restore.subtitle);
+        }
+    } else if (!pendingSubtitleName_.isEmpty()) {
         for (const MediaTrack& track : playback_.tracks) {
             if (track.type == TrackType::Subtitle &&
                 track.externalFileName.compare(pendingSubtitleName_, Qt::CaseInsensitive) == 0) {
@@ -1755,6 +1862,7 @@ void MainWindow::HandleStateChanged(const PlaybackState& state) {
     const bool loopChanged = state.loopStart != playback_.loopStart || state.loopEnd != playback_.loopEnd;
     playback_ = state;
     UpdateTitle(state);
+    CheckPlaybackStall();
 
     if (delayChanged && announceSubtitleDelay_) {
         announceSubtitleDelay_ = false;

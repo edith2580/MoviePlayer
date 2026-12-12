@@ -106,8 +106,15 @@ private:
     void SeekWithPreview(double target, bool exact);
     void ApplyPreferences(const Preferences& preferences);
     // preferredSubtitle, if given, is selected over any other subtitle once the video is ready.
-    void OpenVideo(const QString& path, const QString& preferredSubtitle = {});
+    // resumeAt reopens the current video at that moment, with the subtitles added since, the
+    // same tracks and the same per-file settings.
+    void OpenVideo(const QString& path, const QString& preferredSubtitle = {},
+                   std::optional<double> resumeAt = std::nullopt);
     void AddSubtitle(const QString& path);
+    // A network file whose data stopped coming (the drive hangs without an error) is reopened
+    // where it was, which is what the user would otherwise do by hand.
+    void CheckPlaybackStall();
+    void ReopenAfterStall();
     void RestoreWindowPosition(const Settings& settings);
     void SaveCurrentSettings();
     void LayoutChildren();
@@ -129,7 +136,8 @@ private:
     void ResetAudioDelay();
     void SetVolumeFromPointer(int clientX);
     void ApplyDefaultWindowSize();
-    void ArmOpenRetry(const QString& path, const QString& preferredSubtitle = {});
+    void ArmOpenRetry(const QString& path, const QString& preferredSubtitle = {},
+                      std::optional<double> resumeAt = std::nullopt);
     void ClearOpenRetry();
     void HandleVideoReady(int width, int height);
     void HandlePlaybackError(const QString& reason, bool mayBeTransient);
@@ -154,6 +162,7 @@ private:
     QTimer* idleTimer_ = nullptr;
     QTimer* openRetryTimer_ = nullptr;
     QTimer* seriesTimer_ = nullptr;
+    QTimer* stallTimer_ = nullptr;
 
     PlaybackState playback_;
     Preferences preferences_;
@@ -172,7 +181,23 @@ private:
 
     QString openRetryPath_;  // Video being opened, retried on transient probe failures (e.g. network drives).
     QString openRetrySubtitle_;
+    std::optional<double> openRetryResumeAt_;
     size_t openRetryCount_ = 0;
+
+    // What the current video was opened with, to open it again the same way after a stall.
+    QString currentPreferredSubtitle_;
+    QStringList addedSubtitles_;  // Subtitle files added after it opened, as given.
+    bool currentVideoIsNetwork_ = false;
+    bool playbackStarted_ = false;  // Its first frame showed. Until then a slow start isn't a stall.
+    // The tracks to select again once a reopened video is ready.
+    struct TrackRestore {
+        std::optional<int64_t> audio;
+        std::optional<int64_t> subtitle;  // Empty: subtitles off.
+    };
+    std::optional<TrackRestore> pendingTrackRestore_;
+    std::optional<double> stallCacheEnd_;  // The read-ahead end when the stall timer last started.
+    double stallResumeAt_ = 0.0;
+    int stallReopenCount_ = 0;  // Reopens in a row that didn't get playback going again.
 
     bool startMaximized_ = false;
     bool centerOnFirstFit_ = false;
