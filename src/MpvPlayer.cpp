@@ -184,10 +184,17 @@ MpvPlayer::MpvPlayer(double volume, SubtitleEncoding subtitleEncoding,
 
     try {
         EnableLogFileIfRequested(mpv_);
-        // Disable built-in scripts and OS media-controls bridges (e.g. Windows SMTC)
-        // that create extra weak client handles and can deadlock with the UI thread
-        // during mpv_terminate_destroy().
+        // Disable user and built-in Lua scripts (so LuaJIT never runs under macOS
+        // Hardened Runtime and no extra weak client handles are created) as well as
+        // OS media-controls bridges (e.g. Windows SMTC) that can deadlock on shutdown.
         mpv_set_option_string(mpv_, "load-scripts", "no");
+        mpv_set_option_string(mpv_, "load-stats-overlay", "no");
+        mpv_set_option_string(mpv_, "load-console", "no");
+        mpv_set_option_string(mpv_, "load-auto-profiles", "no");
+        mpv_set_option_string(mpv_, "load-select", "no");
+        mpv_set_option_string(mpv_, "load-positioning", "no");
+        mpv_set_option_string(mpv_, "load-commands", "no");
+        mpv_set_option_string(mpv_, "load-context-menu", "no");
         mpv_set_option_string(mpv_, "ytdl", "no");
         mpv_set_option_string(mpv_, "osc", "no");
         mpv_set_option_string(mpv_, "osd-bar", "no");
